@@ -1,0 +1,679 @@
+
+
+Milestone: 1
+ 
+ 
+WEB : 
+	1. Authentication 
+		1.1. Email verification
+		1.2. Registration
+		1.3. Login -> logout
+		1.4. Forgot password
+		1.5. Protected unprotected route
+	2. CMS - [Static Design Implementation]
+	3. Tenant Post - listing - [Static Design Implementation]
+	4. Tenant Dashboard - [Static Design Implementation]
+       5. Tenant Post -  details - [Static Design Implementation]
+ 
+APP : 
+	1. Authentication -[API Introduction Dynamic]
+		1.1. Email verification
+		1.2. OTP Verification
+		1.3. Login -> logout
+ 
+	2. Splash Screen - [Static Design Implementation]
+		Introduction
+			2.1. Introduction Screen
+			2.2. Welcome Screen
+ 
+		Create Account
+			3.1. Create Account Screen
+			3.2. OTP Verification Screen
+			3.3. Account Verification Screen
+ 
+		Login
+			4.1. Login Screen
+			4.2. Personal Details Screen
+			4.3. Forgot Password Screen
+			4.4. Account Created Screen
+ 
+		Landlord
+			5.1. Landlord Select Plan Screen
+			5.2. Landlord Confirm Plan Screen
+			5.3. Landlord Payment Success Screen
+ 
+		6.Tenant Home Screen
+		7.Landlord Explore Screen
+		8.Landlord Home Screen
+		9.Messages Screen
+ 
+ 
+Backend : 
+	1. Authentication API (Role: Tenant | Landlord | Super Admin | Property Manager)
+		1.1. Email verification
+		1.2. Registration
+		1.3. Login -> logout
+		1.4. Forgot password
+		1.5. Protected unprotected route
+	2. Subscription API (Role: Super Admin)
+		1.1. Add Subscription
+		1.2. Update Subscription
+		1.3. List Subscription
+		1.4. Delete Subscription
+	3. Property Type API  (Role: Super Admin)
+		1.1. Add Property Type
+		1.2. Update Property Type
+		1.3. List Property Type
+		1.4. Delete Property Type
+
+
+
+Milestone: 2
+ WEB:
+	CMS:
+		Home Page Banner update.
+		1."WHAT WE DO " section update.
+		2."Find Rental Agent" section add on navbar.
+		3."Find Rental Agent" section add.
+		4. "Rental Agent Details" section add.
+
+ADMIN : 
+	Property Type Managment:
+		1.1 Create Property Type: UI form for adding new property types  with validation, plus API endpoint for creation.
+		1.2 List Property Type in Table: UI table with pagination, search, and filters; API for fetching data.
+		1.3 Update Property Type: UI edit form with pre-populated fields; API for updates.
+		1.4 Delete Property Type: UI confirmation dialog; API for deletion (consider soft delete for data integrity).
+
+	Subscription Managment:
+		2.1 Create Subscription for Property Manager: UI form for setting up subscriptions  API for creation.
+		2.2 List Subscriptions for Property Manager in Card Listing: UI card-based display with key details; API for listing.
+		2.3 Update Subscription for Property Manager: UI edit interface; API for modifications.
+		2.4 Delete Subscription for Property Manager: UI and API for removal.
+		2.5 Status Change of Subscription for Property Manager: UI toggle/button for active/inactive status; API for updates.
+		2.6 Create Subscription for Property Owner: UI form tailored for owners; API for creation.
+		2.7 Update Subscription for Property Owner: UI edit form; API for updates.
+		2.8 List Subscription for Property Owner: UI listing; API for fetching.
+		2.9 Delete Subscription for Property Owner: UI and API for deletion.
+		2.10 Analytics of Subscription: UI dashboard with charts and metrics data aggregation logic.
+
+	Property Managment:
+		3.1. Create Property - [UI]: Form to add a new property.
+		3.2. List Property - [UI]: Table/grid showing all properties.
+		3.3. Update Property - [UI]: Edit form for existing property details.
+		3.4. Delete Property - [UI]: Button/dialog to remove a property.
+
+ APP : 
+	1.Add Post Screen
+	2.Add Post Next Screen
+	3.Advanced Filter Screen
+	4.Messages Screen
+	5.Chat Screen
+	6.Property Details Screen
+	7.Related Properties Screen
+	8.Responses Screen
+	9.Saved Properties Screen
+	10.Profile Screen
+	11.Tenent Explore
+	12.Tenent My Post
+	13.Faq Screen
+	14.Notification Screen
+	15.Privacy Screen
+	16.Send Feedback Screen
+	17.Terms & Condition Screen
+	
+Backend API Integration:
+
+	 Authentication API (Role: Landlord | Property Manager)
+		1.1 After Registration Buy a subscription plan
+
+	Property Managment API  (Role: Admin | Landlord | Property Manager)
+		2.1. Add Property 
+		2.2. Update Property 
+		2.3. List Property 
+		2.4. Delete Property 
+		2.5. Details Property 
+		2.5. Image Upload
+		2.6. each Properties enable/desible Permission
+		2.7. validation cheking uniqu Property also address and property number 
+		2.8. address checking using googlemap api (pending api key)
+
+	Role & Permission (Role: Admin)
+		3.1 Add  Role & Permission
+		3.2 edit Role & Permission
+		3.3 update Role & Permission
+		3.4 List Role & Permission
+
+	Subscription (Role: Super Admin | Admin) 
+		4.1 Show list How Many users buy subscription  
+		
+
+Milestone: 4
+	WEB:
+		1. Home Page
+		2. How It Works 
+		3. Find Your Property
+		4. Find Your Tenant
+		5. Find Rental Agent
+		6. FAQ's
+		7. Contacts 
+		8. Login
+	
+	Role:propertyOwner, propertyManager
+			1. Property Managment: 
+				1.1. Create Property - API Integerate Form to add a new property.
+				1.2. List Property - API Integerate Table/grid showing all properties.
+				1.3. Update Property - API Integerate Edit form for existing property details.
+				1.4. Delete Property - API Integerate Button/dialog to remove a property.
+				1.5. My Property List  API Integerate
+				1.6. Explore Property  API Integerate
+				1.7. Property Details  API Integerate
+				1.8. Recive Property wise Request for Tenent list API Integerate 
+				1.9. accept/reject Request API Integerate   ------ Inprogess
+				1.10. active/deactive property listing for Rental API Integerate
+
+			2. Post Managment: 
+				2.1. category wise post list  API Integerate -------Inprogess
+				2.2. each post view details API Integerate -------Inprogess
+				2.3. send post request to Tenent	-------Inprogess
+				2.4. save, list  and remove post (wiselist)API Integerate -------Inprogess
+					
+	Role:Tenant:
+			1.Property Managment: 
+				3.1. category wise proprty list API Integerate	-------Inprogess		 	
+				3.2. Explore proprty list  API Integerate 
+				3.3. each proprty view details API Integerate
+				3.4. send proprty request to property managers and property owners	API Integerate	
+				3.5. save , list  and remove property (wishlist)API Integerate 
+
+			2. Post Managment: 
+				4.1. Create post API Integerate 
+				4.2. List post API Integerate
+				4.3. Update post API Integerate
+				4.4. Delete post API Integerate
+				4.5 active/inactive post listing for Rental API Integerate
+
+				5.1. My post List API Integerate
+				5.2. post Details API Integerate -------Inprogess
+
+				6.1. Recive post wise Request for property managers and property owners  API Integerate -------Inprogess
+				6.2. accept/reject Request API Integerate  -------Inprogess
+	APP :	
+		1: My Property  -------Inprogess
+			a. Property List  API Integerate
+			b. Property Details  API Integerate
+			c. Add Property API Integerate
+			d. Edit Property API Integerate
+		
+		2: Explore Property -------Inprogess
+			a. Property List API Integerate
+			b. Property Details API Integerate
+			c. Add to favourite/Remove from favourite API Integerate
+
+		3: Add New Property
+			(Note - Only UI Design Complete, Development Under Process)
+
+		4: Post Details
+			(Note - Only UI Design Complete, Development Under Process)
+
+		5: Landlord Sent Requests
+			(Note - Only UI Design Complete, Development Under Process)
+
+		6: Scheduled Visits
+			(Note - Only UI Design Complete, Development Under Process)
+
+		7: Schedule Meeting
+			(Note - Only UI Design Complete, Development Under Process)
+
+		8: Schedule Overview
+			(Note - Only UI Design Complete, Development Under Process)
+
+		9: Add Property Success Screen
+			(Note - Only UI Design Complete, Development Under Process)
+
+		10: Messages List
+			(Note - Only UI Design Complete, Development Under Process)
+
+		11: Chat Screen
+			(Note - Only UI Design Complete, Development Under Process)
+
+		12: Saved Properties
+			a. List
+			b. View Details
+			(Note - Only UI Design Complete, Development Under Process)
+
+	Backend API Integration:
+		1. Property Management API (Admin | Landlord | Property Manager) 
+			1.1 CRUD for properties (with validation: unique address + property number) 
+			1.2 Google Maps API integration (address validation + geocoding) -------Inprogess
+			1.3 S3 image upload for property images -------Inprogess
+			1.4 Enable/Disable property toggle (soft delete logic) 
+
+		2. Tenant Request System 
+			2.1 Landlords/PMs can send/receive requests from tenants 
+			2.2 Basic messaging system (store + retrieve messages by property) -------Inprogess
+			2.3 Schedule Visit API (CRUD for visits – linked to property & users) -------Inprogess
+
+
+
+
+		Milestone 5 — API Integration Analysis & Corrected Structure
+
+		1. CMS Panel (API Integration Required)		
+			1.1. Home Page – Integrate API for dynamic content (banners, featured properties).
+			1.2. How It Works – Fetch steps and descriptions from CMS API.
+			1.3. Find Your Property – API for property listings with filters and sorting.
+			1.4. Find Your Tenant – API for tenant requirement posts.
+			1.5. Find Rental Agent – API for agent profiles and contact info.
+			1.6. FAQs – API for FAQ categories and questions.
+			1.7. Contacts – API for contact details and form submission.
+		
+		2. Role: Tenant Panel
+		Correction: Fix spelling errors: “Pricacy” → “Privacy”.
+		Step-by-Step:
+			2.1. Settings – API for user profile update and preferences.
+			2.2. Help Center – API for support tickets and help articles.
+			2.3. FAQ – API for tenant-specific FAQs.
+			2.4 Terms & Conditions – Fetch legal content from CMS API.
+			2.5. Privacy Policy – Fetch privacy content from CMS API.
+			2.6. Other Authentication – API for social login / 2FA.
+			2.7. Guest Login – API for limited-access session.
+			2.8. Schedule Visit – API for booking property visits.
+
+		3. Role: Property Owner Panel
+			3.1. Settings – Profile and preferences API.
+			3.2. Help Center – Support API.
+			3.3. FAQ – Owner-specific FAQs API.
+			3.4.Terms & Conditions – CMS API.
+			3.5. Privacy Policy – CMS API.
+			3.6. Other Authentication – Social login / 2FA API.
+			3.7. Guest Login – Limited-access API.
+			3.8. Schedule Visit – Visit scheduling API.
+
+		4. Role: Property Manager Panel		
+			4.1. Settings
+			4.2. Help Center
+			4.3. FAQ
+			4.4 Terms & Conditions
+			4.5. Privacy Policy
+			4.6. Other Authentication
+			4.7. Guest Login
+			4.8. Schedule Visit
+
+		5. Role: Admin Panel
+		Correction: Ensure numbering continuity and clarity.
+			5.1. CMS Management – API for managing CMS content (pages, FAQs, banners).
+			5.2. Settings – API for global configurations.
+			5.3. Feedback & Support – API for handling user feedback and support tickets.
+
+	3. Backend Deliverables (Tenant-Focused)
+		Correction: Add numbering for clarity.
+		1. Property Search API (Tenant) 
+			1.1. Filter by price range and property type.
+			1.2. Sort by price, type, date.
+			1.3. Nearby properties using geospatial query (MongoDB $near or PostGIS).
+			1.4. Google Maps display integration (frontend-ready data).
+
+		2. Property Post Management API
+			2.1. Tenants can post property requirements (e.g., “Looking for 2BHK in Kolkata”).
+			2.2. CRUD for posts (Create, Read, Update, Delete).
+			2.3.  Landlords/PMs can send requests to tenant posts.
+			2.4. Messaging linked to posts.
+			2.5. Schedule Visit linked to posts.
+
+		7. App (Mobile) — API Integration Required
+		Correction: Fix numbering gaps and typos.
+			1. Notification Screen – API for push/pull notifications.
+			2. Privacy Screen – Fetch privacy policy content.
+			3. Send Feedback Screen – API for feedback submission.
+			4. Terms & Condition Screen – Fetch legal content.
+			5. Post Details – API for tenant post details.
+			6. Landlord Sent Requests – API for request list and status.
+			7. Scheduled Visits – API for visit list and details.
+			8. Schedule Meeting – API for meeting booking.
+			9. Schedule Overview – API for all scheduled activities.
+			10. Add Property Success Screen – API confirmation response.
+			11. Messages List – API for conversation threads.
+			12. Chat Screen – API for real-time or pull-based chat.
+			13. Saved Properties
+				a. List – API for saved properties.
+				b. View Details – API for property details.
+			14. Profile Screen – API for user profile data.
+			15. FAQ – API for FAQs.
+
+
+
+		Milestone 6 API Integration Analysis & Corrected Structure
+
+		1.Role: Tenant Panel
+				1. Dashboard
+				2. Messages
+				3. Notifications
+					3.1. Match & Search Notifications
+						3.1.1. New landlord viewed your profile
+						3.1.2. A landlord requested to unlock your profile
+						3.1.3. You’ve been matched with a property
+					3.2. A private landlord is interested in you
+					3.3. Messaging & Communication
+						3.3.1. New message from landlord/property manager
+						3.3.2. Profile unlock granted/declined
+					3.4 Profile & Account
+						3.4.1 Profile completeness reminder
+					3.5. Property & Location Alerts 
+						3.5.1. New premium properties that match your profile
+						3.5.2.	Price drops on matched properties
+				4. Match & Search Notifications
+				5. Messaging & Communication
+				6. Profile & Account
+				7. Property & Location Alerts
+				8. Profile Update
+
+		2.Role: Property Owner Panel
+				1. Dashboard
+				2. Messages
+				3. Notifications
+					3.1 Tenant Match Alerts
+						3.1.1 New matched tenant profiles available
+						3.1.2 Tenant accepted your unlock request
+						3.1.3 Tenant declined your unlock request
+						3.1.4 Tenant updated their profile (occupation, income, references)
+					3.2 Activity & Leads
+						3.2.1 New tenants in your area
+						3.2.2 New profile views on your listed property
+						3.2.3 Pending tenant inquiries
+					3.3 Messaging
+						3.3.1 New message from a tenant
+					3.4 Account & Billing
+						3.4.1 Subscription renewal reminders
+						3.4.2 Payment issues or failed charge
+				4. Tenant Match Alerts
+				5. Activity & Leads
+				6. Messaging
+				7. Account & Billing
+				8. Profile Update
+
+	3.Role: Property Manager Panel	
+				1. Other Authentication
+				2. Guest Login
+				3. Schedule Visit
+				4. Dashboard
+				5. Messages
+				6. Notifications
+					3.1 Tenant Match Alerts
+						6.1.1 New matched tenant profiles available
+						6.1.2 Tenant accepted your unlock request
+						6.1.3 Tenant declined your unlock request
+						6.1.4 Tenant updated their profile (occupation, income, references)
+					6.2 Activity & Leads
+						6.2.1 New tenants in your area
+						6.2.2 New profile views on your listed property
+						6.2.3 Pending tenant inquiries
+					6.3 Messaging
+						6.1 New message from a tenant
+					6.4 Account & Billing
+						6.4.1 Subscription renewal reminders
+						6.4.2 Payment issues or failed charge
+				7. Profile Update
+
+		4.Role: Admin Panel
+				1. Subscription Management
+				2. Data & Analytics from Plan UI implementation 
+				3. Dashboard
+				4. Report Management
+				5. Messages
+				6. Notifications
+				7. Profile Update
+
+		5.Backend Deliverables 
+				1. Subscription Analytics API (Super Admin | Admin) 
+				2. Permission Enforcement Audit 
+				3. Enhanced Visit Scheduling 
+				4. Finalize Integrations 
+				5. API Documentation & Testing 
+
+		6.App (Mobile)
+				1. Post
+				2. Advanced Filter Screen
+				3. Messages List
+				4. Chat Screen
+				5. Saved Properties
+				6. Profile Screen
+				7. Explore Property
+				8. FAQ
+				9. Notification Screen
+				10. Privacy Screen
+				11. Send Feedback Screen
+				12. Terms & Condition Screen
+
+
+
+
+Milestone 7 --Final Deployment (UAT & Go-live)
+	1. CMS Panel
+		1.1 Full end-to-end QA
+		1.2 UAT (ETA: TBD)
+		1.3 Go-live (ETA: TBD)
+
+		ETA: TBD based on all stakeholder's availability
+
+	2. Role (Tenant Panel, Admin Panel, Property Manager Panel, Property Owner Panel)
+		2.1 Full end-to-end QA
+		2.2 UAT (ETA: TBD)
+		2.3 Go-live (ETA: TBD)
+
+		ETA: TBD based on all stakeholder's availability
+
+	3. Backend
+		3.1 Full end-to-end QA
+		3.2 UAT (ETA: TBD)
+		3.3 Go-live (ETA: TBD)
+
+		ETA: TBD based on all stakeholder's availability
+
+	4. App
+		4.1 Full end-to-end QA
+		4.2 UAT (ETA: TBD)
+		4.3 Go-live (ETA: TBD)
+
+		ETA: TBD based on all stakeholder's availability
+
+***************************************************************************
+properties: previous_images,current_image
+
+
+****************************************************************************************
+****************************************************************************************
+1.Terms and Condition
+2.Privacy policy
+3.Settings
+4.Admin Managment
+5.admin role permission
+6.chat (message)
+7.chat visiblity form admin
+8.Notifaction
+9. filters
+10. searching
+11. Nearby properties searching
+12. featured & delete property documents 
+13. validation all forms
+14.dashboard for all
+15.profile update
+16.add features subscription management
+17.payment Success api call
+18.Forgot password
+19.Cms dynamic
+20.contact us 
+21.help-center--- login user only
+22.Post Details 
+23. scheduled -> reciver user  details showing  & removed schedule create for PO,PM 
+24. cms ->WHAT WE DO
+25.cms-> CLIENTS FEEDBACK
+26.cms Drop Us A Line
+****************************************************************************************
+
+# **Corrected Serial Numbers with Hierarchical Structure**
+
+## **🔢 Corrected Serial Numbers List**
+
+### **2. Role: Tenant Panel**
+```
+2.1. [Main Dashboard/Screen]
+2.2. [Property Search/Browse]
+2.3. FAQ – for tenant-specific FAQs.
+2.4. Terms & Conditions – Fetch legal content from CMS.
+2.5. Privacy Policy – Fetch privacy content from CMS.
+2.6. [Profile/Account Settings]
+2.7. Guest Login – for limited-access session.
+2.8. Schedule Visit – for booking property visits.
+2.9. [Messages/Communication]
+2.10. [Document Management]
+2.11. [Payment/Transactions]
+2.12. [Complaints/Support]
+```
+
+### **3. Role: Property Owner Panel**
+```
+3.1. [Owner Dashboard]
+3.2. [Property Management]
+3.3. FAQ – Owner-specific FAQs.
+3.4. Terms & Conditions – Fetch from CMS.
+3.5. Privacy Policy – Fetch from CMS.
+3.6. [Owner Profile/Account]
+3.7. Guest Login – Limited-access.
+3.8. Schedule Visit – Visit scheduling.
+3.9. [Tenant Management]
+3.10. [Rent Collection]
+3.11. [Maintenance Requests]
+3.12. [Analytics/Reports]
+```
+
+### **4. Role: Property Manager Panel**
+```
+4.1. [Manager Dashboard]
+4.2. [Multiple Property Management]
+4.3. FAQ – Manager-specific FAQs.
+4.4. Terms & Conditions – Fetch from CMS.
+4.5. Privacy Policy – Fetch from CMS.
+4.6. Other Authentication Methods
+4.7. Guest Login – Limited-access.
+4.8. Schedule Visit – Visit scheduling.
+4.9. [Owner & Tenant Management]
+4.10. [Financial Management]
+4.11. [Maintenance Coordination]
+4.12. [Reporting & Analytics]
+```
+
+### **5. Backend Deliverables (Tenant-Focused)**
+```
+5.1. User Authentication & Authorization
+5.2. Property Post Management
+    5.2.1. Tenants can post property requirements (e.g., "Looking for 2BHK in Kolkata").
+    5.2.2. CRUD for posts (Create, Read, Update, Delete).
+    5.2.3. Landlords/PMs can send requests to tenant posts.
+    5.2.4. [Search/Filter posts by criteria]
+    5.2.5. Schedule Visit linked to posts.
+5.3. Property Listing Management
+5.4. Visit Scheduling System
+5.5. Messaging/Notification System
+5.6. Document Management
+5.7. Payment Processing
+```
+
+### **6. Mobile App Integration Required**
+```
+6.1. [Splash & Onboarding Screens]
+6.2. [Login/Registration Screens]
+6.3. [Home/Dashboard Screen]
+6.4. [Property Search/Browse Screen]
+6.5. Post Details – for tenant post details.
+6.6. Landlord Sent Requests – for request list and status.
+6.7. [Visit Schedule Screen]
+6.8. [Messages/Chat Screen]
+6.9. [Notifications Screen]
+6.10. Add Property Success Screen – confirmation response.
+6.11. [Settings Screen]
+6.12. [Help/Support Screen]
+6.13. [Document Upload/View Screen]
+6.14. Profile Screen – for user profile data.
+    6.14.1. Guest Login (as sub-feature)
+6.15. [Payment/Transaction History]
+```
+
+---
+
+## **📊 Complete Structured Architecture**
+
+### **I. FRONTEND MODULES**
+
+#### **A. Tenant Panel (2.x)**
+```
+2.0  DASHBOARD
+    2.0.1  Overview Summary
+    2.0.2  Recent Activities
+    2.0.3  Quick Actions
+    2.0.4  Notifications
+
+2.1  PROPERTY MANAGEMENT
+    2.1.1  Search Properties
+    2.1.2  Filter & Sort
+    2.1.3  Property Details View
+    2.1.4  Save Favorites
+    2.1.5  Compare Properties
+
+2.2  POST REQUIREMENTS
+    2.2.1  Create New Post
+    2.2.2  View My Posts
+    2.2.3  Edit/Delete Posts
+    2.2.4  View Responses
+
+2.3  VISIT MANAGEMENT
+    2.3.1  Schedule Visit
+    2.3.2  View Scheduled Visits
+    2.3.3  Reschedule/Cancel
+    2.3.4  Visit History
+
+2.4  COMMUNICATION
+    2.4.1  Messaging System
+    2.4.2  Notifications
+    2.4.3  Email Integration
+    2.4.4  Push Notifications
+
+2.5  DOCUMENTS
+    2.5.1  Upload Documents
+    2.5.2  View Documents
+    2.5.3  e-Sign Documents
+    2.5.4  Document Status
+
+2.6  PAYMENTS
+    2.6.1  View Invoices
+    2.6.2  Make Payments
+    2.6.3  Payment History
+    2.6.4  Receipts
+
+2.7  SUPPORT
+    2.7.1  FAQ (2.3 in original)
+    2.7.2  Contact Support
+    2.7.3  Raise Complaints
+    2.7.4  Track Tickets
+
+2.8  LEGAL
+    2.8.1  Terms & Conditions (2.4 in original)
+    2.8.2  Privacy Policy (2.5 in original)
+    2.8.3  Rental Agreements
+    2.8.4  Legal Documents
+
+2.9  ACCOUNT
+    2.9.1  Profile Management
+    2.9.2  Guest Login (2.7 in original)
+    2.9.3  Security Settings
+    2.9.4  Logout/Delete Account
+```
+
+
+#### **B. Owner Panel (3.x)**
+```
+3.0  OWNER DASHBOARD
+    3.0.1
+
+**** CLIENTS FEEDBACK
+
+

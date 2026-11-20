@@ -1,0 +1,42 @@
+Roles 
+Group Owner 
+	Super admin
+	admin
+
+Members
+	propety manager
+	landowner
+	tenant->users
+
+
+client delivery
+1. smtp
+2. payment getway strip
+3. googlemap key
+4. firebase
+5. s3
+6. scalenta
+
+ r&d
+tranding  propety
+
+
+piler of requiemrent
+propety search   
+post requiemrent 
+chat with landowner
+schedule meeting
+
+property list add spaces and sqrfit -- client 
+
+//------------------------------------Task Dec 2025--------------------------------------------
+1.property type icons ------done
+2.post category 
+3.acept/rejected post 
+4.acept/rejected property 
+5.
+6.
+7.
+8.
+9.
+10. 

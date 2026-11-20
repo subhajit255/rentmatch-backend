@@ -1,0 +1,421 @@
+interface PaginationOptions {
+	page?: number;
+	limit?: number;
+}
+
+interface SortRule {
+	field: string;
+	order?: "asc" | "desc";
+}
+
+interface SearchRule {
+	keyword: string;
+	fields: string[];
+}
+
+interface RangeRule {
+	field: string;
+	min?: number;
+	max?: number;
+}
+
+interface DateRangeRule {
+	field: string;
+	from?: Date | string;
+	to?: Date | string;
+}
+
+interface FilterRule {
+	field: string;
+	operator: "eq" | "ne" | "in" | "nin" | "gt" | "lt" | "gte" | "lte";
+	value: any;
+}
+
+interface AdvancedFilterOptions {
+	search?: SearchRule;
+	filters?: FilterRule[];
+	range?: RangeRule[];
+	dateRange?: DateRangeRule[];
+	sort?: SortRule[];
+	select?: string[];
+}
+
+
+
+
+
+
+
+
+
+
+import mongoose from "mongoose";
+
+interface PaginateOptions {
+	page?: number;
+	limit?: number;
+}
+
+export async function paginateQuery<T>(
+	query: any,
+	options: PaginateOptions = {}
+) {
+	const page = Number(options.page) || 1;
+	const limit = Number(options.limit) || 10;
+	const skip = (page - 1) * limit;
+
+	let data: T[] = [];
+	let total = 0;
+
+	/* ===============================
+	   1️⃣ NULL / UNDEFINED RESPONSE
+	================================ */
+	if (!query) {
+		return {
+			currentPage: page,
+			totalPages: 0,
+			totalItems: 0,
+			data: [],
+		};
+	}
+
+	/* ===============================
+	   2️⃣ AGGREGATION PIPELINE
+	================================ */
+	if (query instanceof mongoose.Aggregate) {
+		const basePipeline = query.pipeline();
+
+		const dataPipeline = [
+			...basePipeline,
+			{ $skip: skip },
+			{ $limit: limit },
+		];
+
+		const countPipeline = [
+			...basePipeline,
+			{ $count: "total" },
+		];
+
+		const [dataResult, countResult] = await Promise.all([
+			query.model.aggregate(dataPipeline),
+			query.model.aggregate(countPipeline),
+		]);
+
+		data = dataResult;
+		total = countResult[0]?.total || 0;
+	}
+
+	/* ===============================
+	   3️⃣ FIND / QUERY BUILDER
+	================================ */
+	else if (query instanceof mongoose.Query) {
+		const [dataResult, countResult] = await Promise.all([
+			query.clone().skip(skip).limit(limit).lean(),
+			query.clone().countDocuments(),
+		]);
+
+		data = dataResult;
+		total = countResult;
+	}
+
+	/* ===============================
+	   4️⃣ ARRAY RESPONSE
+	================================ */
+	else if (Array.isArray(query)) {
+		total = query.length;
+		data = query.slice(skip, skip + limit);
+	}
+
+	/* ===============================
+	   5️⃣ SINGLE OBJECT RESPONSE
+	================================ */
+	else if (typeof query === "object") {
+		data = [query];
+		total = 1;
+	}
+
+	/* ===============================
+	   6️⃣ FALLBACK SAFETY
+	================================ */
+	else {
+		data = [];
+		total = 0;
+	}
+
+	return {
+		currentPage: page,
+		totalPages: Math.ceil(total / limit),
+		totalItems: total,
+		data,
+	};
+}
+
+
+
+
+
+
+
+
+
+
+import mongoose from "mongoose";
+
+export async function advancedFilterPaginate<T>(
+	source: any,
+	payload: any
+) {
+	const page = Number(payload.page) || 1;
+	const limit = Number(payload.limit) || 10;
+	const skip = (page - 1) * limit;
+
+	let data: T[] = [];
+	let total = 0;
+
+	/* ============================
+	   BUILD FILTER CONDITIONS
+	============================ */
+	const buildCondition = (rule: any) => {
+		switch (rule.operator) {
+			case "eq": return { [rule.field]: rule.value };
+			case "ne": return { [rule.field]: { $ne: rule.value } };
+			case "gt": return { [rule.field]: { $gt: rule.value } };
+			case "gte": return { [rule.field]: { $gte: rule.value } };
+			case "lt": return { [rule.field]: { $lt: rule.value } };
+			case "lte": return { [rule.field]: { $lte: rule.value } };
+			case "between":
+				return {
+					[rule.field]: { $gte: rule.value[0], $lte: rule.value[1] }
+				};
+			case "in": return { [rule.field]: { $in: rule.value } };
+			case "nin": return { [rule.field]: { $nin: rule.value } };
+			case "like":
+				return {
+					[rule.field]: { $regex: rule.value, $options: "i" }
+				};
+			default: return {};
+		}
+	};
+
+	const andConditions =
+		payload.filters?.AND?.map(buildCondition) || [];
+
+	const orConditions =
+		payload.filters?.OR?.map(buildCondition) || [];
+
+	/* ============================
+	   SEARCH CONDITION
+	============================ */
+	let searchCondition = [];
+	if (payload.search?.value && payload.search?.fields?.length) {
+		searchCondition = payload.search.fields.map((field: string) => ({
+			[field]: { $regex: payload.search.value, $options: "i" },
+		}));
+	}
+
+	/* ============================
+	   SORT CONDITION
+	============================ */
+	const sortCondition =
+		payload.sort?.reduce((acc: any, s: any) => {
+			acc[s.field] = s.order === "asc" ? 1 : -1;
+			return acc;
+		}, {}) || { createdAt: -1 };
+
+	/* ============================
+	   AGGREGATE SOURCE
+	============================ */
+	if (source instanceof mongoose.Aggregate) {
+		const pipeline = [...source.pipeline()];
+
+		const matchStage: any = {};
+		if (andConditions.length) matchStage.$and = andConditions;
+		if (orConditions.length) matchStage.$or = orConditions;
+		if (searchCondition.length) matchStage.$or = [
+			...(matchStage.$or || []),
+			...searchCondition,
+		];
+
+		if (Object.keys(matchStage).length) {
+			pipeline.unshift({ $match: matchStage });
+		}
+
+		const dataPipeline = [
+			...pipeline,
+			{ $sort: sortCondition },
+			{ $skip: skip },
+			{ $limit: limit },
+		];
+
+		const countPipeline = [
+			...pipeline,
+			{ $count: "total" },
+		];
+
+		const [dataResult, countResult] = await Promise.all([
+			source.model.aggregate(dataPipeline),
+			source.model.aggregate(countPipeline),
+		]);
+
+		data = dataResult;
+		total = countResult[0]?.total || 0;
+	}
+
+	/* ============================
+	   FIND QUERY SOURCE
+	============================ */
+	else if (source instanceof mongoose.Query) {
+		const match: any = {};
+		if (andConditions.length) match.$and = andConditions;
+		if (orConditions.length) match.$or = orConditions;
+		if (searchCondition.length) match.$or = [
+			...(match.$or || []),
+			...searchCondition,
+		];
+
+		let query = source.find(match).sort(sortCondition);
+
+		const [dataResult, count] = await Promise.all([
+			query.clone().skip(skip).limit(limit).lean(),
+			query.clone().countDocuments(),
+		]);
+
+		data = dataResult;
+		total = count;
+	}
+
+	/* ============================
+	   ARRAY SOURCE
+	============================ */
+	else if (Array.isArray(source)) {
+		let filtered = [...source];
+
+		const applyRule = (item: any, rule: any) => {
+			const val = item[rule.field];
+			switch (rule.operator) {
+				case "eq": return val === rule.value;
+				case "between": return val >= rule.value[0] && val <= rule.value[1];
+				case "like": return String(val).toLowerCase().includes(rule.value.toLowerCase());
+				default: return true;
+			}
+		};
+
+		filtered = filtered.filter(item =>
+			andConditions.every(rule => applyRule(item, rule))
+		);
+
+		if (payload.search?.value) {
+			filtered = filtered.filter(item =>
+				payload.search.fields.some((f: string) =>
+					String(item[f] ?? "").toLowerCase().includes(payload.search.value.toLowerCase())
+				)
+			);
+		}
+
+		total = filtered.length;
+		data = filtered.slice(skip, skip + limit);
+	}
+
+	/* ============================
+	   FINAL RESPONSE
+	============================ */
+	return {
+		data,
+		pagination: {
+			currentPage: page,
+			totalPages: Math.ceil(total / limit),
+			totalItems: total,
+			limit,
+		},
+	};
+}
+
+
+
+***************** call 1  ✅ 2️⃣ CALL WITH find() QUERY
+const payload = {
+	page: 1,
+	limit: 10,
+	search: {
+		value: "villa",
+		fields: ["title"],
+	},
+	filters: {
+		AND: [
+			{ field: "is_active", operator: "eq", value: true },
+		],
+	},
+	sort: [{ field: "createdAt", order: "desc" }],
+};
+
+const query = PropatyPostModel.find();
+
+const result = await advancedFilterPaginate(query, payload);
+
+************call 2    ✅ 1️⃣ CALL FROM CONTROLLER (AGGREGATE – MOST COMMON)
+import mongoose from "mongoose";
+import { advancedFilterPaginate } from "../utils/advancedFilterPaginate";
+
+export const getPropertyPosts = async (req, res) => {
+	const payload = {
+		page: req.query.page,
+		limit: req.query.limit,
+
+		search: {
+			value: req.query.search || "",
+			fields: ["title", "city", "state"],
+		},
+
+		filters: {
+			AND: [
+				{ field: "is_active", operator: "eq", value: true },
+				{
+					field: "price",
+					operator: "between",
+					value: [
+						Number(req.query.minPrice || 0),
+						Number(req.query.maxPrice || 999999999),
+					],
+				},
+			],
+		},
+
+		sort: [
+			{ field: "createdAt", order: "desc" },
+		],
+	};
+
+	const aggregateQuery = PropatyPostModel.aggregate([
+		{
+			$match: {
+				created_by: new mongoose.Types.ObjectId(req.user._id),
+			},
+		},
+		{
+			$lookup: {
+				from: "propertytypes",
+				localField: "property_type_object_id",
+				foreignField: "_id",
+				as: "property_type_object",
+			},
+		},
+		{
+			$addFields: {
+				property_type_object: { $arrayElemAt: ["$property_type_object", 0] },
+			},
+		},
+	]);
+
+	const result = await advancedFilterPaginate(
+		aggregateQuery,
+		payload
+	);
+
+	return res.status(200).json({
+		message: "Success",
+		result: result.data,
+		pagination: result.pagination,
+	});
+};
+
+

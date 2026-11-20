@@ -1,0 +1,885 @@
+import e, { Request, Response } from "express";
+import { StatusCodes } from "http-status-codes";
+import { MESSAGE } from "../../../../constants/message";
+import { findEmailToUserDetails, getDetailsByEmail } from "../../../../services/common/commonFunction.service";
+import { ROLES } from "../../../../constants/roles/roles";
+import PropatyPostModel from "../../../../model/models/propertyModel/propertyPostModel/propatyPost.model";
+import RequestPropertyPostModel from "../../../../model/models/propertyModel/propertyPostModel/requestPropertyPost.model";
+import {
+	advancedFilterPaginate,
+	advancedFilterPaginateaa,
+	paginateAndSort,
+	paginateQuery
+} from "../../../../services/common/paginate.service";
+import mongoose from "mongoose";
+import { PROPERTY_POST_STATUS } from "../../../../constants/status/status";
+import { findRequestPropertyPost, normalizeAmenities } from "../../../../utils/helper";
+import { log } from "node:console";
+import { get } from "axios";
+import WishlistPostModel from "../../../../model/models/propertyModel/WishlistPostModel.model";
+import { populate } from "dotenv";
+
+// Filter for a post owned by the current tenant; null for a missing/invalid id
+// (Mongoose drops `_id: undefined`, which would otherwise match an arbitrary post).
+const ownedPostFilter = async (req: Request): Promise<Record<string, unknown> | null> => {
+	const id = req.params.id;
+	if (!id || !mongoose.isValidObjectId(id)) return null;
+	const me = await getDetailsByEmail(req.user?.email);
+	if (!me?._id) return null;
+	return { _id: id, created_by: me._id };
+};
+
+export const addPost = async (req: Request, res: Response): Promise<any> => {
+	const {
+		subject,
+		about_post,
+		property_type_object_id,
+		move_in_requirements,
+		location,
+		rentalCityPreference,
+		rentalStatePreference,
+		start_price,
+		end_price,
+		start_size,
+		end_size,
+		garages,
+		bathrooms,
+		bedrooms,
+		about_you,
+		employment_status,
+		pets,
+		smoking_preference,
+		balcony,
+		amenities
+	} = req.body;
+
+	const userDetails = await findEmailToUserDetails(req.user.email, ROLES.tenant);
+	try {
+		const isCreatePostInstanse = {
+			subject,
+			about_post,
+			property_type_object_id,
+			move_in_requirements,
+			location,
+			rentalCityPreference,
+			rentalStatePreference,
+			start_price,
+			end_price,
+			start_size,
+			end_size,
+			garages,
+			bathrooms,
+			bedrooms,
+			balcony,
+			amenities,
+			about_you,
+			employment_status,
+			pets,
+			smoking_preference,
+			created_by: userDetails?._id
+		};
+		// console.log("isCreatePostInstanse", isCreatePostInstanse);
+
+		const propertyPost = await PropatyPostModel.create(isCreatePostInstanse);
+
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.succ,
+			result: propertyPost
+		});
+	} catch (error) {
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.custom("Property type fetch unsuccessful!"),
+			error
+		});
+	}
+};
+
+export const postList = async (req: Request, res: Response): Promise<any> => {
+	// console.log("🔍 Incoming Request Query:", req.query);
+	console.log("🔍 Incoming req.user.email:", req.user?.email);
+	const userDetails = req.user?.email ? await getDetailsByEmail(req.user.email) : "";
+
+	let query: any = {};
+	let userId = {};
+	if (userDetails && userDetails.role === ROLES.tenant) {
+		query = { created_by: userDetails?._id };
+		userId = userDetails?._id;
+	} else {
+		query = { is_active: true };
+	}
+	console.log("userId", userId);
+
+	try {
+		const { page, limit } = req.params;
+		const sortBy = "created_date";
+		const sortOrder = "desc";
+		const {
+			start_price,
+			end_price,
+			start_size,
+			end_size,
+			garages,
+			bathrooms,
+			bedrooms,
+			balcony,
+			amenities,
+			search,
+			location,
+			rentalCityPreference,
+			rentalStatePreference
+		} = req.query;
+
+		// const query: any = {
+		// 	is_active: true
+		// };
+
+		console.log("query", query);
+
+		// PRICE RANGE OVERLAP
+		if (start_price || end_price) {
+			const minPrice = Number(start_price) || 0;
+			const maxPrice = Number(end_price) || Number.MAX_SAFE_INTEGER;
+
+			query.$and = [{ start_price: { $lte: maxPrice } }, { end_price: { $gte: minPrice } }];
+		}
+
+		// SIZE RANGE OVERLAP
+		if (start_size || end_size) {
+			const minSize = Number(start_size) || 0;
+			const maxSize = Number(end_size) || Number.MAX_SAFE_INTEGER;
+
+			query.$and = [...(query.$and || []), { start_size: { $lte: maxSize } }, { end_size: { $gte: minSize } }];
+		}
+
+		// DIRECT MINIMUM FILTERS
+		if (garages) query.garages = { $gte: Number(garages) };
+		if (bathrooms) query.bathrooms = { $gte: Number(bathrooms) };
+		if (bedrooms) query.bedrooms = { $gte: Number(bedrooms) };
+		if (balcony) query.balcony = { $gte: Number(balcony) };
+
+		// // AMENITIES OR-MATCH
+		// if (amenities && Array.isArray(amenities) && amenities.length > 0) {
+		// 	query.amenities = { $in: amenities };
+		// }
+
+		let amenitiesArr: string[] = [];
+
+		if (amenities) {
+			if (Array.isArray(amenities)) {
+				amenitiesArr = amenities.map((a) => String(a));
+			} else {
+				amenitiesArr = String(amenities)
+					.split(",")
+					.map((a) => a.trim());
+			}
+		}
+
+		if (amenitiesArr.length > 0) {
+			const regexAmenities = amenitiesArr.map((a) => new RegExp(a.trim(), "i"));
+			query.amenities = { $in: regexAmenities };
+		}
+
+		// // LOCATION
+		if (location) {
+			const term = String(location);
+			query.$or = [{ location: { $regex: term, $options: "i" } }, { location: { $regex: term, $options: "i" } }];
+		}
+
+		if (rentalCityPreference) {
+			const term = String(rentalCityPreference);
+			query.$or = [
+				{ rentalCityPreference: { $regex: term, $options: "i" } },
+				{ rentalCityPreference: { $regex: term, $options: "i" } }
+			];
+		}
+		if (rentalStatePreference) {
+			const term = String(rentalStatePreference);
+			query.$or = [
+				{ rentalStatePreference: { $regex: term, $options: "i" } },
+				{ rentalStatePreference: { $regex: term, $options: "i" } }
+			];
+		}
+
+		// SEARCH
+		if (search) {
+			const term = String(search);
+			query.$or = [
+				{ subject: { $regex: term, $options: "i" } },
+				{ location: { $regex: term, $options: "i" } },
+				{ about_post: { $regex: term, $options: "i" } }
+			];
+		}
+
+		// ============ FETCH FILTERED DATA DIRECTLY ============
+		const properties = await PropatyPostModel.aggregate([
+			{
+				$match: query // your dynamic filter query
+			},
+			{
+				$lookup: {
+					from: "wishlist_posts", // collection name
+					let: { propertyId: "$_id" }, // send property _id
+					pipeline: [
+						{
+							$match: {
+								$expr: {
+									$and: [
+										{ $eq: ["$post_object_id", "$$propertyId"] },
+										{ $eq: ["$user_object_id", userId] }
+									]
+								}
+							}
+						}
+					],
+					as: "wishlistData"
+				}
+			},
+			{
+				$lookup: {
+					from: "property_types",
+					localField: "property_type_object_id",
+					foreignField: "_id",
+					as: "property_type_object_id"
+				}
+			},
+			{
+				$unwind: {
+					path: "$property_type_object_id",
+					preserveNullAndEmptyArrays: true
+				}
+			},
+
+			// populate created_by
+			{
+				$lookup: {
+					from: "members",
+					localField: "created_by",
+					foreignField: "_id",
+					as: "created_by"
+				}
+			},
+			{
+				$unwind: {
+					path: "$created_by",
+					preserveNullAndEmptyArrays: true
+				}
+			},
+			{
+				$addFields: {
+					is_wishlisted: { $gt: [{ $size: "$wishlistData" }, 0] }
+				}
+			},
+			{
+				$project: {
+					wishlistData: 0 // remove lookup array
+				}
+			},
+			{
+				$sort: { createdAt: -1 }
+			}
+		]);
+
+		const paginatedData = await paginateAndSort(properties, page, limit, sortBy, sortOrder);
+
+		// ============ 5. RETURN RESPONSE ============
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: "Property listings fetched successfully",
+			result: paginatedData.data,
+			pagination: paginatedData.pagination
+		});
+	} catch (error) {
+		console.error(" Error in postListfilter:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: "Failed to fetch property listings",
+			error: error instanceof Error ? error.message : "Unknown error"
+		});
+	}
+};
+
+export const postDetails = async (req: Request, res: Response): Promise<any> => {
+	const { id } = req.params;
+
+	const fetchPropertyPost = await PropatyPostModel.findById(id)
+		.populate("property_type_object_id")
+		.populate("created_by")
+		.sort({ createdAt: -1 })
+		.lean();
+	let updatedPropertyPost;
+	if (fetchPropertyPost) {
+		// "request sent" is per landlord: only count requests made by the current user
+		const me = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
+		const isWishList = me?._id ? await findRequestPropertyPost(fetchPropertyPost?._id?.toString(), String(me._id)) : [];
+		updatedPropertyPost = {
+			...fetchPropertyPost,
+			is_send_request: isWishList.length > 0
+		};
+	}
+
+	if (updatedPropertyPost == null) {
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.empty,
+			result: {}
+		});
+	} else {
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.succ,
+			result: updatedPropertyPost != null ? updatedPropertyPost : {}
+		});
+	}
+};
+
+export const postUpdate = async (req: Request, res: Response): Promise<any> => {
+	const {
+		subject,
+		about_post,
+		property_type_object_id,
+		move_in_requirements,
+		location,
+		start_price,
+		end_price,
+		start_size,
+		end_size,
+		garages,
+		bathrooms,
+		bedrooms,
+		balcony,
+		amenities,
+		about_you,
+		employment_status,
+		pets,
+		smoking_preference
+	} = req.body;
+
+	const isUpdatePostInstanse = {
+		subject,
+		about_post,
+		property_type_object_id,
+		move_in_requirements,
+		location,
+		start_price,
+		end_price,
+		start_size,
+		end_size,
+		garages,
+		bathrooms,
+		bedrooms,
+		balcony,
+		amenities,
+		about_you,
+		employment_status,
+		pets,
+		smoking_preference
+	};
+	const filter = await ownedPostFilter(req);
+	if (!filter) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ message: MESSAGE.custom("Invalid post id!") });
+	}
+	const propertyPost = await PropatyPostModel.findOneAndUpdate(filter, isUpdatePostInstanse, {
+		new: true
+	}).lean();
+	if (!propertyPost) {
+		return res.status(StatusCodes.NOT_FOUND).json({ message: MESSAGE.custom("Post not found!") });
+	}
+	return res.status(StatusCodes.OK).json({
+		message: MESSAGE.get.succ,
+		result: propertyPost
+	});
+};
+
+export const postDelete = async (req: Request, res: Response): Promise<any> => {
+	const filter = await ownedPostFilter(req);
+	if (!filter) {
+		return res.status(StatusCodes.BAD_REQUEST).json({ message: MESSAGE.custom("Invalid post id!") });
+	}
+	const DeletedData = await PropatyPostModel.findOneAndDelete(filter);
+	if (!DeletedData) {
+		return res.status(StatusCodes.NOT_FOUND).json({ message: MESSAGE.custom("Post not found!") });
+	}
+	return res.status(StatusCodes.OK).json({
+		message: MESSAGE.delete.succ,
+		result: DeletedData
+	});
+};
+
+export const postIsActive = async (req: Request, res: Response): Promise<any> => {
+	const filter = await ownedPostFilter(req);
+	const propertyPost = filter ? await PropatyPostModel.findOne(filter) : null;
+	if (!propertyPost) {
+		return res.status(StatusCodes.NOT_FOUND).json({ message: MESSAGE.custom("Post not found!") });
+	}
+	const is_active = propertyPost.is_active === true ? false : true;
+	const updatedPropertyPost = await PropatyPostModel.findByIdAndUpdate(propertyPost._id, { is_active }, { new: true, lean: true });
+	return res.status(StatusCodes.OK).json({
+		message: MESSAGE.get.succ,
+		result: updatedPropertyPost
+	});
+};
+
+// ************************************************************************************
+export const sendpostRequest = async (req: Request, res: Response): Promise<any> => {
+	const { property_post_object_id, properties } = req.body;
+	const property_object_id = properties.map((property: any) => property.property_object_id);
+	console.log("property_object_id", property_object_id);
+
+	const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
+	const fetchPropertyPost = await PropatyPostModel.findById(property_post_object_id).lean();
+	console.log("fetchPropertyPost", fetchPropertyPost);
+
+	const isRequestProperty = await RequestPropertyPostModel.create({
+		property_post_object_id: fetchPropertyPost?._id,
+		properties: properties,
+		requested_by: userDetails?._id
+	});
+
+	return res.status(StatusCodes.OK).json({
+		message: fetchPropertyPost == null ? MESSAGE.get.empty : MESSAGE.get.succ,
+		result: isRequestProperty || {}
+	});
+};
+
+export const acceptRejectPostRequest = async (req: Request, res: Response): Promise<any> => {
+	const { request_post_id, status, discription } = req.body;
+	const propertyPostStatus =
+		status.toUpperCase() === PROPERTY_POST_STATUS.approved
+			? PROPERTY_POST_STATUS.approved
+			: status.toUpperCase() === PROPERTY_POST_STATUS.rejected
+				? PROPERTY_POST_STATUS.rejected
+				: PROPERTY_POST_STATUS.pending;
+
+	const isRequestPropertyPost = await RequestPropertyPostModel.findByIdAndUpdate(
+		request_post_id,
+		{ status: propertyPostStatus },
+		{ new: true }
+	)
+		.lean()
+		.exec();
+
+	return res.status(StatusCodes.OK).json({
+		message: isRequestPropertyPost == null ? MESSAGE.get.empty : MESSAGE.get.succ,
+		result: isRequestPropertyPost || {}
+	});
+};
+export const recivedpostRequestList = async (req: Request, res: Response): Promise<any> => {
+	const { page, limit, postid } = req.params;
+	// console.log("sssssssssssssssss", page, limit, postid);
+	const userDetails = await findEmailToUserDetails(req.user.email, ROLES.member);
+
+	// console.log("userDetails", userDetails);
+
+	// if (!postid || postid === '') {
+	// 	return res.status(StatusCodes.OK).json({
+	// 		message: MESSAGE.get.empty,
+	// 		result: []
+	// 	});
+	// }
+	const propertyPosts = await RequestPropertyPostModel.find({ property_post_object_id: postid })
+		.populate({ path: "property_post_object_id", populate: { path: "created_by" } })
+		.populate({ path: "properties.property_object_id", populate: { path: "created_by" } })
+		.populate({ path: "requested_by" })
+		.lean();
+
+	// console.log("propertyPosts", propertyPosts);
+	if (!propertyPosts) {
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.empty,
+			result: []
+		});
+	}
+	// console.log("propertyPosts", propertyPosts);
+
+	// const propertiesList = propertyPosts.flatMap(item => item.properties);
+
+	// Safeguard: return early if no results
+	if (propertyPosts.length === 0) {
+		// must still respond, otherwise the client request hangs forever
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.empty,
+			result: { properties: [] }
+		});
+	}
+
+	// Extract the common post ID (use first one — they should all match)
+	const property_post_object_id = propertyPosts[0].property_post_object_id;
+
+	// Flatten all property_object_id values and deduplicate
+	const allPropertyIds = [
+		...new Set(propertyPosts.flatMap((item) => item.properties.map((p: any) => p.property_object_id)))
+	];
+
+	const propaties = {
+		property_post_object: property_post_object_id,
+		properties: allPropertyIds
+	};
+
+	// const propertyPostsa = await RequestPropertyPostModel.aggregate([
+	// 	{
+	// 		$lookup: {
+	// 			from: "property_posts",
+	// 			localField: "property_post_object_id",
+	// 			foreignField: "_id",
+	// 			as: "property_post_object"
+	// 		}
+	// 	},
+	// 	{ $unwind: "$property_post_object" },
+
+	// 	// 2️⃣ Populate Post Owner (created_by)
+	// 	{
+	// 		$lookup: {
+	// 			from: "members",
+	// 			localField: "property_post_object.created_by",
+	// 			foreignField: "_id",
+	// 			as: "property_post_object.created_by_user"
+	// 		}
+	// 	},
+	// 	{
+	// 		$set: {
+	// 			"property_post_object.created_by_user": {
+	// 				$arrayElemAt: ["$property_post_object.created_by_user", 0]
+	// 			}
+	// 		}
+	// 	},
+	// 	// 3️⃣ Filter by post + owner
+	// 	{
+	// 		$match: {
+	// 			"property_post_object._id": new mongoose.Types.ObjectId(postid),
+	// 			"property_post_object.created_by": new mongoose.Types.ObjectId(userDetails?._id)
+	// 		}
+	// 	},
+
+	// 	// 4️⃣ Lookup full property objects for properties[]
+	// 	{
+	// 		$lookup: {
+	// 			from: "properties",
+	// 			localField: "properties.property_object_id",
+	// 			foreignField: "_id",
+	// 			as: "populated_properties"
+	// 		}
+	// 	},
+
+	// 	// 5️⃣ Attach property_object to each array item
+	// 	{
+	// 		$addFields: {
+	// 			properties: {
+	// 				$map: {
+	// 					input: "$properties",
+	// 					as: "prop",
+	// 					in: {
+	// 						$mergeObjects: [
+	// 							"$$prop",
+	// 							{
+	// 								property_object: {
+	// 									$arrayElemAt: [
+	// 										{
+	// 											$filter: {
+	// 												input: "$populated_properties",
+	// 												as: "p",
+	// 												cond: {
+	// 													$eq: ["$$p._id", "$$prop.property_object_id"]
+	// 												}
+	// 											}
+	// 										},
+	// 										0
+	// 									]
+	// 								}
+	// 							}
+	// 						]
+	// 					}
+	// 				}
+	// 			}
+	// 		}
+	// 	},
+
+	// 	// 6️⃣ Remove temp lookup field
+	// 	{ $unset: "populated_properties" },
+
+	// 	// 7️⃣ Sort
+	// 	{ $sort: { createdAt: -1 } }
+
+	// ]);
+	// console.log("recived-request", propaties);
+
+	const result = await advancedFilterPaginate(propaties as any, { page: parseInt(page), limit: parseInt(limit) });
+
+	return res.status(StatusCodes.OK).json({
+		message: MESSAGE.get.succ,
+		result: propaties,
+		pagination: {
+			totalItems: result.totalItems,
+			totalPages: result.totalPages,
+			currentPage: result.currentPage,
+			limit
+		}
+	});
+};
+
+export const recivedpostRequestDetails = async (req: Request, res: Response): Promise<any> => {
+	const { id } = req.params;
+	// const fetchPropertyPost = await PropatyPostModel.find().populate('property_type_object_id').populate('created_by').sort({ createdAt: -1 }).lean();
+	const fetchPropertyPost = await RequestPropertyPostModel.findById(id)
+		.populate("property_type_object_id")
+		.populate("created_by")
+		.sort({ createdAt: -1 })
+		.lean();
+
+	// const result = await paginateQuery(fetchPropertyPost as any, { page: parseInt(page), limit: parseInt(limit) });
+
+	return res.status(StatusCodes.OK).json({
+		message: MESSAGE.get.succ,
+		result: fetchPropertyPost
+	});
+};
+
+// ************************************************************************
+export const savePostAdd = async (req: Request, res: Response): Promise<any> => {
+	// const postId = req.body.post_object_id; // Support ID from params or body
+	// console.log(postId);
+	const { post_object_id, status } = req.body;
+	if (!post_object_id) {
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.error,
+			error: "Post ID is required"
+		});
+	}
+	const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
+	try {
+		let wishlist;
+		if (status) {
+			wishlist = await WishlistPostModel.findOneAndUpdate(
+				{ post_object_id: post_object_id, user_object_id: userDetails?._id },
+				{ post_object_id: post_object_id, user_object_id: userDetails?._id },
+				{ new: true, upsert: true }
+			);
+		} else {
+			wishlist = await WishlistPostModel.findOneAndDelete({
+				post_object_id: post_object_id,
+				user_object_id: new mongoose.Types.ObjectId(userDetails?._id)
+			});
+		}
+		return res.status(StatusCodes.OK).json({
+			message: status ? MESSAGE.post.succ : MESSAGE.delete.succ,
+			result: wishlist
+		});
+	} catch (error) {
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.error,
+			error
+		});
+	}
+};
+
+export const savePostRemove = async (req: Request, res: Response): Promise<any> => {
+	const postId = req.params.postId; // Support ID from params or body
+
+	const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
+	if (!userDetails) {
+		// Handle the case where userDetails is null
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.error,
+			error: "User details not found"
+		});
+	}
+	try {
+		const wishlist = await WishlistPostModel.findOneAndDelete({
+			post_object_id: postId,
+			user_object_id: new mongoose.Types.ObjectId(userDetails?._id)
+		});
+		// await PropertyModel.findByIdAndUpdate(propertyId, { is_wishlist: false }, { new: true });
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.delete.succ,
+			result: wishlist
+		});
+	} catch (error) {
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.error,
+			error
+		});
+	}
+};
+
+export const savePostList = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const userDetails = await getDetailsByEmail(req.user.email);
+
+		const page = parseInt(req.params.page as string) || 1;
+		const limit = parseInt(req.params.limit as string) || 10;
+		const skip = (page - 1) * limit;
+
+		const propertyTypeId = req.params.id;
+
+		const pipeline: any[] = [
+			{ $match: { user_object_id: userDetails?._id } },
+			{
+				$lookup: {
+					from: "property_posts",
+					localField: "post_object_id",
+					foreignField: "_id",
+					as: "post_data"
+				}
+			},
+			{ $unwind: "$post_data" },
+
+			...(propertyTypeId && propertyTypeId !== "null" && propertyTypeId !== "undefined"
+				? [
+						{
+							$match: {
+								"post_data.property_type_object_id": new mongoose.Types.ObjectId(propertyTypeId)
+							}
+						}
+					]
+				: []),
+
+			{
+				$lookup: {
+					from: "property_types",
+					localField: "post_data.property_type_object_id",
+					foreignField: "_id",
+					as: "post_data.property_type"
+				}
+			},
+			{ $unwind: "$post_data.property_type" },
+
+			// // Populate equivalent - created_by
+			{
+				$lookup: {
+					from: "members",
+					localField: "post_data.created_by",
+					foreignField: "_id",
+					as: "post_data.created_by"
+				}
+			},
+			{ $unwind: "$post_data.created_by" },
+
+			{ $sort: { createdAt: -1 } },
+			{
+				$facet: {
+					data: [{ $skip: skip }, { $limit: limit }],
+					totalCount: [{ $count: "count" }]
+				}
+			}
+		];
+
+		const [aggregationResult] = await WishlistPostModel.aggregate(pipeline);
+
+		const data = aggregationResult?.data || [];
+		const totalItems = aggregationResult?.totalCount?.[0]?.count || 0;
+		const totalPages = Math.ceil(totalItems / limit);
+
+		const finalResult = await Promise.all(
+			data.map(async (item: any) => {
+				const typeId = item.post_data?.property_type_object_id?.toString();
+
+				let totalAvailable = 0;
+				if (typeId) {
+					totalAvailable = await PropatyPostModel.countDocuments({
+						property_type_object_id: typeId,
+						is_active: true
+					});
+				}
+
+				return {
+					_id: item._id,
+					post_details: item.post_data,
+
+					// ✅ FIX (choose one):
+					// count: totalItems,       // Option A: total wishlist items
+					count: totalAvailable // Option B: active properties by type
+
+					// Optional extra field if you want both:
+					// totalWishlisted: totalItems
+				};
+			})
+		);
+
+		return res.status(StatusCodes.OK).json({
+			message: "Properties retrieved successfully",
+			result: finalResult,
+			pagination: { totalItems, totalPages, currentPage: page, limit }
+		});
+	} catch (error) {
+		console.error("Error in listWishlistProperty:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			message: MESSAGE.error,
+			error: error
+		});
+	}
+};
+
+export const listcategoryWishlistPost = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
+
+		// Parse pagination params with defaults
+		const userId = userDetails?._id; // ObjectId
+
+		const groupedWishlist = await WishlistPostModel.aggregate([
+			// 1. Filter by the specific User
+			{
+				$match: {
+					user_object_id: userDetails?._id
+				}
+			},
+			// 2. Join with the Property Collection to get property details
+			// Note: 'properties' must be the actual name of your collection in MongoDB
+			{
+				$lookup: {
+					from: "property_posts",
+					localField: "post_object_id",
+					foreignField: "_id",
+					as: "post"
+				}
+			},
+
+			// 3. Unwind property array (lookup returns an array, we need an object)
+			{
+				$unwind: "$post"
+			},
+			// 4. Join with Property Type Collection to get the Type details (e.g., "saarthi")
+			// Note: 'propertytypes' must be your actual collection name for Property Types
+			{
+				$lookup: {
+					from: "property_types",
+					localField: "property_type_object_id",
+					foreignField: "_id",
+					as: "propertyType"
+				}
+			},
+			// 5. Unwind propertyType array
+			{
+				$unwind: "$propertyType"
+			},
+			// 6. Group by Property Type ID
+			{
+				$group: {
+					_id: "$propertyType._id", // Group by the unique Type ID
+
+					// Capture the property type details (Name, slug, img, etc.)
+					propertyTypeDetails: { $first: "$propertyType" },
+
+					// Count how many properties fall into this category
+					totalCount: { $sum: 1 }
+				}
+			},
+			// 7. (Optional) Clean up the output format
+			{
+				$project: {
+					_id: 0, // Hide the ID if you only want the details object
+					propertyType: "$propertyTypeDetails",
+					count: "$totalCount"
+				}
+			}
+		]);
+
+		return res.status(StatusCodes.OK).json({
+			message: MESSAGE.get.succ,
+			result: groupedWishlist
+		});
+	} catch (error) {
+		console.error("Error in listWishlistProperty:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			message: MESSAGE.error,
+			error: error
+		});
+	}
+};

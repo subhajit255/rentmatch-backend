@@ -1,0 +1,38 @@
+node_modules/
+.qodo
+
+# Build and analysis output
+/dist/
+/build/
+coverage/
+.scannerwork/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+firebase-adminsdk*.json
+service-account*.json
+*-service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs and local artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+*.stackdump
+.DS_Store
+
+# SonarQube
+/sonar-project.properties
+
+/venu
+graphify-out
+
+*.apk
+*.aab
