@@ -31,9 +31,7 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		const page = parseInt((req.params.page as string) || "1", 10);
 		const limit = parseInt((req.params.limit as string) || "10", 10);
 
-		// ===============================
-		// 0. LOAD LOGGED-IN USER + RESOLVE PREFERENCES
-		// ===============================
+		// 0. LOAD LOGGED-IN USER
 		const userDetails = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
 		const preferenceResolution = await getTenantPreferences(userDetails?._id);
 
@@ -1564,9 +1562,7 @@ export const listWishlistProperty = async (req: Request, res: Response): Promise
 				}
 
 				// Check send request status
-				const userRequest = userDetails
-					? await findRequestProperty(propId as string, userDetails as any)
-					: [];
+				const userRequest = userDetails ? await findRequestProperty(propId as string, userDetails as any) : [];
 				const isSendRequest = userRequest.length > 0;
 				const sendRequestStatus = userRequest[0]?.status || null;
 

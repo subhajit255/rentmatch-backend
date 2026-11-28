@@ -1,6 +1,6 @@
 import { ICreated } from "../general.interface";
 import { IObjectId } from "../objectId.interface";
-import { Types } from 'mongoose';
+import { Types } from "mongoose";
 
 export interface Image {
 	is_featured: boolean;
@@ -51,120 +51,84 @@ export interface Outdoor {
 
 export interface Interior {
 	living_spaces: (
-
-		| 'Open Plan Living'
-		| 'Separate Living Room'
-		| 'Separate Dining Room'
-
-		| 'Tiled Living Areas'
-		| 'Carpeted Living Areas'
-		| 'Timber / Floorboards'
-
-		| 'High Ceilings'
-		| 'Natural Light / Bright Interior'
+		| "Open Plan Living"
+		| "Separate Living Room"
+		| "Separate Dining Room"
+		| "Tiled Living Areas"
+		| "Carpeted Living Areas"
+		| "Timber / Floorboards"
+		| "High Ceilings"
+		| "Natural Light / Bright Interior"
 	)[];
 
 	climate_and_comfort: (
-
-		| 'Air Conditioning (Split System)'
-		| 'Ducted Air Conditioning'
-		| 'Heating'
-
-		| 'Ceiling Fans'
-		| 'Double Glazed Windows'
-		| 'Insulated Walls / Ceiling'
+		| "Air Conditioning (Split System)"
+		| "Ducted Air Conditioning"
+		| "Heating"
+		| "Ceiling Fans"
+		| "Double Glazed Windows"
+		| "Insulated Walls / Ceiling"
 	)[];
 
 	kitchen_features: (
-
-		| 'Modern Kitchen'
-		| 'Stone Benchtops'
-		| 'Gas Cooktop'
-
-		| 'Electric Cooktop'
-		| 'Oven'
-		| 'Dishwasher'
-
-		| 'Island Bench'
-		| 'Walk-in Pantry'
-		| 'Soft-Close Cabinets'
+		| "Modern Kitchen"
+		| "Stone Benchtops"
+		| "Gas Cooktop"
+		| "Electric Cooktop"
+		| "Oven"
+		| "Dishwasher"
+		| "Island Bench"
+		| "Walk-in Pantry"
+		| "Soft-Close Cabinets"
 	)[];
 
 	bedroom_features: (
-
-		| 'Built-in Wardrobes'
-		| 'Walk-in Wardrobe'
-		| 'Ensuite Bathroom'
-
-		| 'Blackout Blinds / Curtains'
-		| 'Carpeted Bedrooms'
-		| 'Air Conditioning in Bedroom'
-
-		| 'Ceiling Fan in Bedroom'
+		| "Built-in Wardrobes"
+		| "Walk-in Wardrobe"
+		| "Ensuite Bathroom"
+		| "Blackout Blinds / Curtains"
+		| "Carpeted Bedrooms"
+		| "Air Conditioning in Bedroom"
+		| "Ceiling Fan in Bedroom"
 	)[];
 
 	bathroom_features: (
-		| 'Bathtub'
-		| 'Shower (Separate)'
-
-		| 'Combined Bath & Shower'
-		| 'Ensuite'
-		| 'Double Vanity'
-
-		| 'Modern Bathroom'
-		| 'Good Water Pressure'
+		| "Bathtub"
+		| "Shower (Separate)"
+		| "Combined Bath & Shower"
+		| "Ensuite"
+		| "Double Vanity"
+		| "Modern Bathroom"
+		| "Good Water Pressure"
 	)[];
 
 	laundry: (
-
-		| 'Internal Laundry'
-		| 'Laundry Room'
-		| 'Laundry in Garage'
-
-		| 'Dryer Included'
-		| 'Washing Machine Included'
-		| 'Laundry Storage'
+		| "Internal Laundry"
+		| "Laundry Room"
+		| "Laundry in Garage"
+		| "Dryer Included"
+		| "Washing Machine Included"
+		| "Laundry Storage"
 	)[];
 
-	storage: (
+	storage: ("Linen Closet" | "Built-in Storage" | "Under-Stair Storage" | "Storage Room")[];
 
-		| 'Linen Closet'
-		| 'Built-in Storage'
-		| 'Under-Stair Storage'
-
-		| 'Storage Room'
-	)[];
-
-	security_and_access: (
-		| 'Security Screens'
-		| 'Keyless Entry'
-
-		| 'Smart Lock'
-		| 'Video Intercom'
-	)[];
+	security_and_access: ("Security Screens" | "Keyless Entry" | "Smart Lock" | "Video Intercom")[];
 
 	finishes_and_extras: (
-
-		| 'Freshly Painted'
-		| 'Recently Renovated'
-		| 'New Carpet'
-
-		| 'Timber Flooring'
-		| 'Blinds Installed'
-		| 'Curtains Installed'
-
-		| 'LED Lighting'
+		| "Freshly Painted"
+		| "Recently Renovated"
+		| "New Carpet"
+		| "Timber Flooring"
+		| "Blinds Installed"
+		| "Curtains Installed"
+		| "LED Lighting"
 	)[];
 
 	tech_and_connectivity: (
-		| 'NBN Connected'
-		| 'Fibre to the Premises (FTTP)'
-
-		| 'Good Mobile Reception'
-		| 'Smart Home Features'
+		"NBN Connected" | "Fibre to the Premises (FTTP)" | "Good Mobile Reception" | "Smart Home Features"
 	)[];
 }
-
 
 export interface Features {
 	no_of_bedrooms: number;
@@ -189,6 +153,7 @@ export interface BasicDetails {
 	property_name: string;
 	property_type_id: Types.ObjectId | null;
 	is_available_for_rent: boolean;
+	suburb?: string;
 	subrup: string;
 	state: string;
 	postcode: string;
@@ -214,7 +179,6 @@ export interface PropertyDetails {
 	outdoor: Outdoor;
 	additional_information: AdditionalInformation;
 	documents: Documents;
-
 }
 
 export interface IPropertySchema extends ICreated {
@@ -230,6 +194,4 @@ export interface IPropertySchema extends ICreated {
 	is_wishlist: boolean;
 }
 
-
-
-export interface IProperty extends IPropertySchema, IObjectId { }
+export interface IProperty extends IPropertySchema, IObjectId {}
