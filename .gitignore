@@ -7,13 +7,14 @@ node_modules/
 coverage/
 .scannerwork/
 
+firebase-adminsdk*.json
+service-account*.json
+*-service-account*.json
+
 # Local environment and credentials
 .env
 .env.*
 !.env.example
-firebase-adminsdk*.json
-service-account*.json
-*-service-account*.json
 *.pem
 *.key
 *.p12
@@ -36,3 +37,6 @@ graphify-out
 
 *.apk
 *.aab
+# Firebase service account credentials
+firebase-adminsdk*.json
+*service-account*.json
