@@ -2,9 +2,10 @@ import express from "express";
 import { upload } from "../../../../middlewares/multer.middleware";
 import generalAuth from "../../../../middlewares/auth/generalAuth.middleware";
 import { acceptRejectpropertyRequest, addProperty, addWishlistProperty, deleteProperty, detailsProperty, exploerPropertyList, listProperty, listWishlistProperty, propertyDocumentUpdate, propertyMasterCreate, propertyMasterDelete, propertyMasterList, propertyRecivedRequest, propertyRecivedRequestDetails, propertyWiseRecivedRequest, removeWishlistProperty, setRentalAvailability, updateProperty, listcategoryWishlistProperty, listExploerProperty } from "../../controllers/PropertyManagment/Property.controller";
-import { postDetails, postList, recivedpostRequestList, recivedpostRequestDetails, sendpostRequest, acceptRejectPostRequest, savePostAdd, savePostList, savePostRemove } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";
+import { postDetails, postList, recivedpostRequestList, recivedpostRequestDetails,
+	tenantInvitations, sendpostRequest, acceptRejectPostRequest, savePostAdd, savePostList, savePostRemove } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";
 import { listSubscription } from "../../controllers/GroupOwner/subscription/subscription.controller";
-import { memberCreateSubscription, verifySubscriptionPaymentViaStripe } from "../../controllers/subscription/memberSubscription.controller";
+import { memberCreateSubscription, verifySubscriptionPaymentViaStripe, cancelMemberSubscription, getMemberSubscriptionHistory } from "../../controllers/subscription/memberSubscription.controller";
 import generalGuestAuth from "../../../../middlewares/auth/generalGuestAuth.middleware";
 import {
 	createSchedule,
@@ -53,6 +54,8 @@ router.route("/property/accept-reject-send-request").patch(generalAuth, acceptRe
 router.route("/subcription/list/:roel_type?").get(listSubscription);
 router.route("/subcription/member-subscribe").post(generalAuth, memberCreateSubscription);
 router.route("/subcription/verify-subscribe").patch(generalAuth, verifySubscriptionPaymentViaStripe);
+router.route("/subcription/cancel-subscribe").patch(generalAuth, cancelMemberSubscription);
+router.route("/subcription/history").get(generalAuth, getMemberSubscriptionHistory);
 
 // schedule
 router.route("/schedule/create").post(generalAuth, createSchedule);
@@ -73,6 +76,7 @@ router.route("/post/send-request").post(generalAuth, sendpostRequest);
 router.route("/post/accept-reject-send-request").patch(generalAuth, acceptRejectPostRequest);
 router.route("/post/recived-request/:page?/:limit?/:postid?").get(generalAuth, recivedpostRequestList);
 router.route("/post/recived-request-details/:id?").get(generalAuth, recivedpostRequestDetails);
+router.route("/post/tenant-invitations").get(generalAuth, tenantInvitations);
 
 //save post
 router.route("/post/wishlist").post(generalAuth, savePostAdd);

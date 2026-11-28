@@ -12,7 +12,15 @@ import slugify from "slugify";
 import { generateShortId } from "../../../../services/common/slug.service";
 import WishlistPropertyModel from "../../../../model/models/propertyModel/WishlistPropertyModel.model";
 import { advancedFilterPaginate, paginateAndSort, paginateQuery } from "../../../../services/common/paginate.service";
-import { findRequestProperty, findWishlistProperty } from "../../../../utils/helper";
+import {
+	findRequestProperty,
+	findWishlistProperty,
+	annotatePropertiesWithMatchScore,
+	TenantPreferences,
+	getTenantPreferences,
+	applyMatchingScoreToProperties,
+	calculatePropertyMatchScore
+} from "../../../../utils/helper";
 import { PROPERTY_STATUS } from "../../../../constants/status/status";
 import { ROLES } from "../../../../constants/roles/roles";
 import { notification } from "../../../../services/notification/notification/notification.service";
@@ -20,11 +28,14 @@ import { get } from "axios";
 
 export const exploerPropertyList = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const page = parseInt(req.params.page);
-		const limit = parseInt(req.params.limit);
+		const page = parseInt((req.params.page as string) || "1", 10);
+		const limit = parseInt((req.params.limit as string) || "10", 10);
 
-		// Get user details for request/wishlist status
+		// ===============================
+		// 0. LOAD LOGGED-IN USER + RESOLVE PREFERENCES
+		// ===============================
 		const userDetails = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
+		const preferenceResolution = await getTenantPreferences(userDetails?._id);
 
 		const {
 			start_price,
@@ -227,8 +238,7 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		let properties: any[];
 		let totalRecords: number;
 
-		// if (isLocationSearch) {
-		// Fetch ALL matching docs (no pagination yet) so we can sort by distance
+		// Fetch ALL matching docs (no pagination yet) so we can sort by distance / match score
 		const allProperties = await PropertyModel.find(query)
 			.populate({
 				path: "created_by",
@@ -236,9 +246,9 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			})
 			.populate({
 				path: "property_details.basic.property_type_id",
-				select: "name description"
+				select: "name slug description"
 			})
-			.sort(sortOption) // sort_by_price (LTH/HTL/NEWEST/OLDEST) was computed but never applied
+			.sort(sortOption)
 			.lean();
 
 		if (lat && lng) {
@@ -261,23 +271,6 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			properties = allProperties.slice((page - 1) * limit, page * limit);
 		}
 
-		// } else {
-		// 	totalRecords = await PropertyModel.countDocuments(query);
-		// properties = await PropertyModel.find(query)
-		// 	.populate({
-		// 		path: "created_by",
-		// 		select: "email role first_name last_name phone company_details profile_image"
-		// 	})
-		// 	.populate({
-		// 		path: "property_details.basic.property_type_id",
-		// 		select: "name description"
-		// 	})
-		// 	.sort(sortOption)
-		// 	.skip((page - 1) * limit)
-		// 	.limit(limit)
-		// 	.lean();
-		// }
-
 		// ===============================
 		// 4.1. ADD REQUEST & WISHLIST STATUS
 		// ===============================
@@ -296,13 +289,23 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 				})
 			);
 		}
+
+		// ===============================
+		// 4.2. MATCHING SCORE (Algorithm v1)
+		// ===============================
+		const { propertiesWithScore, matchingMeta } = applyMatchingScoreToProperties(
+			propertiesWithStatus,
+			preferenceResolution
+		);
+
 		// ===============================
 		// 5. RESPONSE
 		// ===============================
 		return res.status(StatusCodes.OK).json({
 			success: true,
 			message: "Property listings fetched successfully",
-			result: propertiesWithStatus,
+			result: propertiesWithScore,
+			matching: matchingMeta,
 			pagination: {
 				current_page: page,
 				page_size: limit,
@@ -326,8 +329,9 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 		const page = parseInt(req.query.page as string);
 		const limit = parseInt(req.query.limit as string);
 
-		// Get user details for request/wishlist status
+		// Get user details for request/wishlist status and matching preferences
 		const userDetails = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
+		const preferenceResolution = await getTenantPreferences(userDetails?._id);
 
 		const {
 			start_price,
@@ -600,12 +604,21 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 			);
 		}
 		// ===============================
+		// 4.2. MATCHING SCORE (Algorithm v1)
+		// ===============================
+		const { propertiesWithScore, matchingMeta } = applyMatchingScoreToProperties(
+			propertiesWithStatus,
+			preferenceResolution
+		);
+
+		// ===============================
 		// 5. RESPONSE
 		// ===============================
 		return res.status(StatusCodes.OK).json({
 			success: true,
 			message: "Property listings fetched successfully",
-			result: propertiesWithStatus,
+			result: propertiesWithScore,
+			matching: matchingMeta,
 			pagination: {
 				current_page: page,
 				page_size: limit,
@@ -989,12 +1002,30 @@ export const detailsProperty = async (req: Request, res: Response): Promise<any>
 		const userWishlist = await findWishlistProperty(propertyId, userDetails._id);
 		console.log("userWishlist", userWishlist);
 
-		// Add request status to property object
+		// Calculate matching score if user preferences exist
+		const preferenceResolution = await getTenantPreferences(userDetails._id);
+		let matchScore: number | null = null;
+		let matchBreakdown: any = null;
+		let matchReasons: any = null;
+
+		if (preferenceResolution.matchingState === "scored" && preferenceResolution.tenantPrefs) {
+			const scored = calculatePropertyMatchScore(property as any, preferenceResolution.tenantPrefs);
+			matchScore = scored.score;
+			matchBreakdown = scored.breakdown;
+			matchReasons = scored.reasons;
+		}
+
+		// Add request status and matching score to property object
 		const propertyWithRequestStatus = {
 			...property,
 			is_send_request: userRequest && userRequest.length > 0,
 			is_wishlist: userWishlist && userWishlist.length > 0,
-			send_request_status: userRequest && userRequest.length > 0 ? userRequest[0].status : null
+			send_request_status: userRequest && userRequest.length > 0 ? userRequest[0].status : null,
+			matchScore,
+			matchPercentage: matchScore,
+			matching_percentage: matchScore,
+			matchBreakdown,
+			matchReasons
 		};
 
 		res.status(200).json(propertyWithRequestStatus);
@@ -1442,6 +1473,7 @@ export const removeWishlistProperty = async (req: Request, res: Response): Promi
 export const listWishlistProperty = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const userDetails = await getDetailsByEmail(req.user.email);
+		const preferenceResolution = await getTenantPreferences(userDetails?._id);
 
 		const page = parseInt(req.params.page as string) || 1;
 		const limit = parseInt(req.params.limit as string) || 10;
@@ -1461,13 +1493,40 @@ export const listWishlistProperty = async (req: Request, res: Response): Promise
 			},
 			{ $unwind: "$property_data" },
 
+			// Populate property_type to ensure property type name & slug are available for score calculation
+			{
+				$lookup: {
+					from: "property_types",
+					localField: "property_data.property_details.basic.property_type_id",
+					foreignField: "_id",
+					as: "property_type_doc"
+				}
+			},
+			{
+				$addFields: {
+					"property_data.property_details.basic.property_type_id": {
+						$ifNull: [
+							{ $arrayElemAt: ["$property_type_doc", 0] },
+							"$property_data.property_details.basic.property_type_id"
+						]
+					}
+				}
+			},
+
 			...(propertyTypeId && propertyTypeId !== "null" && propertyTypeId !== "undefined"
 				? [
 						{
 							$match: {
-								"property_data.property_details.basic.property_type_id": new mongoose.Types.ObjectId(
-									propertyTypeId
-								)
+								$or: [
+									{
+										"property_data.property_details.basic.property_type_id":
+											new mongoose.Types.ObjectId(propertyTypeId)
+									},
+									{
+										"property_data.property_details.basic.property_type_id._id":
+											new mongoose.Types.ObjectId(propertyTypeId)
+									}
+								]
 							}
 						}
 					]
@@ -1490,7 +1549,11 @@ export const listWishlistProperty = async (req: Request, res: Response): Promise
 
 		const finalResult = await Promise.all(
 			data.map(async (item: any) => {
-				const typeId = item.property_data?.property_details?.basic?.property_type_id;
+				const propDoc = item.property_data;
+				const propId = propDoc?._id;
+				const typeId =
+					propDoc?.property_details?.basic?.property_type_id?._id ||
+					propDoc?.property_details?.basic?.property_type_id;
 
 				let totalAvailable = 0;
 				if (typeId) {
@@ -1500,16 +1563,44 @@ export const listWishlistProperty = async (req: Request, res: Response): Promise
 					});
 				}
 
+				// Check send request status
+				const userRequest = userDetails
+					? await findRequestProperty(propId as string, userDetails as any)
+					: [];
+				const isSendRequest = userRequest.length > 0;
+				const sendRequestStatus = userRequest[0]?.status || null;
+
+				// Calculate actual match score if tenant preferences exist
+				let matchScore: number | null = null;
+				let matchBreakdown: any = null;
+				let matchReasons: any = null;
+
+				if (preferenceResolution.matchingState === "scored" && preferenceResolution.tenantPrefs) {
+					const scored = calculatePropertyMatchScore(propDoc, preferenceResolution.tenantPrefs);
+					matchScore = scored.score;
+					matchBreakdown = scored.breakdown;
+					matchReasons = scored.reasons;
+				}
+
+				const enrichedPropertyData = {
+					...propDoc,
+					is_send_request: isSendRequest,
+					send_request_status: sendRequestStatus,
+					is_wishlist: true,
+					matchScore,
+					matchPercentage: matchScore,
+					matching_percentage: matchScore,
+					matchBreakdown,
+					matchReasons
+				};
+
 				return {
 					_id: item._id,
-					property_details: item.property_data,
-
-					// ✅ FIX (choose one):
-					// count: totalItems,       // Option A: total wishlist items
-					count: totalAvailable // Option B: active properties by type
-
-					// Optional extra field if you want both:
-					// totalWishlisted: totalItems
+					property_details: enrichedPropertyData,
+					matchScore,
+					matchPercentage: matchScore,
+					matching_percentage: matchScore,
+					count: totalAvailable
 				};
 			})
 		);

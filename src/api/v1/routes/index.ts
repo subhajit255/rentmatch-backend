@@ -14,5 +14,6 @@ app.use("/dashboard", require("./dashboard/dashboard.routes"));
 app.use("/message", require("./message/message.routes"));
 app.use("/notification", require("./notification/notification.routes"));
 app.use("/role-permission", require("./rolePermission/rolePermission.routes"));
+app.use("/user-preference", require("./userPreference/userPreference.routes"));
 
 module.exports = app;

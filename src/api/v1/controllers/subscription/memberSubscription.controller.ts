@@ -263,3 +263,143 @@ export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Resp
 		});
 	}
 };
+
+
+export const cancelMemberSubscription = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const me = await getDetailsByEmail(req.user?.email);
+		if (!me?._id) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				status: false,
+				message: "Member not found"
+			});
+		}
+
+		const currentSub = await MemberSubscriptionModel.findOne({ member_id: me._id }).lean();
+
+		// If a Stripe recurring subscription ID was stored in latest transaction, cancel it cleanly
+		const latestTx = await TransactionModel.findOne({ member_objectId: me._id }).sort({ _id: -1 }).lean();
+		const stripeSubId = (latestTx as any)?.respons_data?.subscription || (latestTx as any)?.payment_data?.subscription;
+		if (stripeSubId && typeof stripeSubId === "string" && stripeSubId.startsWith("sub_")) {
+			try {
+				await stripe.subscriptions.cancel(stripeSubId);
+			} catch (stripeErr) {
+				console.warn("Stripe subscription cancel skipped/failed:", stripeErr);
+			}
+		}
+
+		let updatedSub = null;
+		if (currentSub) {
+			updatedSub = await MemberSubscriptionModel.findByIdAndUpdate(
+				currentSub._id,
+				{ status: SUBSCRIPTION_STATUS.cancelled },
+				{ new: true }
+			).lean();
+		}
+
+		const updatedMember = await MemberModel.findByIdAndUpdate(
+			me._id,
+			{ is_subscribe: false },
+			{ new: true }
+		).lean();
+
+		return res.status(StatusCodes.OK).json({
+			status: true,
+			message: "Your recurring subscription has been cancelled.",
+			result: {
+				subscription: updatedSub,
+				member: updatedMember
+			}
+		});
+	} catch (error) {
+		console.error("Error cancelling subscription:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			status: false,
+			message: "Failed to cancel subscription",
+			error
+		});
+	}
+};
+
+export const getMemberSubscriptionHistory = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const me = await getDetailsByEmail(req.user?.email);
+		if (!me?._id) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				status: false,
+				message: "Member not found",
+				result: { currentSubscription: null, history: [] }
+			});
+		}
+
+		const currentSubscription = await MemberSubscriptionModel.findOne({ member_id: me._id })
+			.populate({
+				path: "subscription_id",
+				model: "subscriptions",
+				select: "_id name price cycles_for_subscription role_type description"
+			})
+			.lean();
+
+		const transactions = await TransactionModel.find({ member_objectId: me._id })
+			.populate({
+				path: "subscription_objectId",
+				model: "subscriptions",
+				select: "_id name price cycles_for_subscription role_type description"
+			})
+			.sort({ _id: -1 })
+			.lean();
+
+		let history = transactions.map((tx: any, idx: number) => {
+			const isLatest = idx === 0;
+			const isCancelledCurrent =
+				isLatest && currentSubscription?.status === SUBSCRIPTION_STATUS.cancelled;
+			return {
+				_id: tx._id,
+				plan: tx.subscription_objectId || null,
+				plan_name: tx.subscription_objectId?.name || "Subscription Plan",
+				cycles: tx.subscription_objectId?.cycles_for_subscription || "MONTHLY",
+				amount: tx.amount ?? tx.subscription_objectId?.price ?? 0,
+				payment_intent_id: tx.payment_intent_id || "",
+				payment_status: tx.payment_status || "PENDING",
+				transaction_status: isCancelledCurrent ? "CANCELLED" : (tx.transaction_status || tx.payment_status || "PENDING"),
+				date: tx.transaction_date || tx.createdAt || tx.updatedAt,
+				message: tx.message || ""
+			};
+		});
+
+		// Fallback if member has a MemberSubscriptionModel record without TransactionModel entries
+		if (history.length === 0 && currentSubscription) {
+			const subPlan = (currentSubscription as any).subscription_id;
+			history = [
+				{
+					_id: currentSubscription._id,
+					plan: subPlan || null,
+					plan_name: subPlan?.name || "Subscription Plan",
+					cycles: subPlan?.cycles_for_subscription || "MONTHLY",
+					amount: currentSubscription.price ?? subPlan?.price ?? 0,
+					payment_intent_id: "",
+					payment_status: currentSubscription.status === SUBSCRIPTION_STATUS.approved ? "PAID" : currentSubscription.status,
+					transaction_status: currentSubscription.status || "PENDING",
+					date: (currentSubscription as any).updatedAt || (currentSubscription as any).createdAt || new Date().toISOString(),
+					message: "Membership subscription"
+				}
+			];
+		}
+
+		return res.status(StatusCodes.OK).json({
+			status: true,
+			message: MESSAGE.get.succ,
+			result: {
+				currentSubscription,
+				history
+			}
+		});
+	} catch (error) {
+		console.error("Error fetching subscription history:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			status: false,
+			message: "Failed to fetch subscription history",
+			error
+		});
+	}
+};

@@ -89,13 +89,41 @@ export const memberRegistration = async (req: Request, res: Response): Promise<a
 			isSubscribe = true;
 		}
 		// Create member data
+		let member_id: string;
+		let finalUserName = user_name;
+
+		if (role === ROLES.tenant) {
+			// Generate unique renter ID formatted as RM-<unique_id> (e.g. RM-4812)
+			let uniqueRenterId = "";
+			let isUnique = false;
+			let attempts = 0;
+			while (!isUnique && attempts < 25) {
+				const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+				uniqueRenterId = `RM-${randomSuffix}`;
+				const existingMember = await memberModel.findOne({
+					$or: [{ member_id: uniqueRenterId }, { user_name: uniqueRenterId }]
+				});
+				if (!existingMember) {
+					isUnique = true;
+				}
+				attempts++;
+			}
+			if (!isUnique) {
+				uniqueRenterId = `RM-${Date.now().toString().slice(-4)}`;
+			}
+			member_id = uniqueRenterId;
+			finalUserName = uniqueRenterId;
+		} else {
+			member_id = await service.common.generateId(memberModel, "M", "member_id", 6);
+		}
+
 		const memberData = {
-			member_id: await service.common.generateId(memberModel, "member_id", "M", 6),
+			member_id,
 			role,
 			first_name,
 			middle_name,
 			last_name,
-			user_name,
+			user_name: finalUserName,
 			password: await service.auth.hashPassword(password),
 			email,
 			gender,

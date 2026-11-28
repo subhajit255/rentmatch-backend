@@ -3,8 +3,21 @@ import generalAuth from "../../../../middlewares/auth/generalAuth.middleware";
 import tenantAuth from "../../../../middlewares/auth/tenantAuth.middleware";
 import { addWishlistProperty, listcategoryWishlistProperty, listProperty, listWishlistProperty, propertyRequestList, propertySendRequest, removeWishlistProperty } from "../../controllers/PropertyManagment/Property.controller";
 import { addPost, postDelete, postDetails, postIsActive, postList, postUpdate } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";
+import {
+	deleteUserPreference,
+	getUserPreference,
+	saveUserPreference
+} from "../../controllers/userPreference/userPreference.controller";
 
 const router = express.Router();
+
+// User Preferences (from preference modal)
+router
+	.route("/preference")
+	.get(generalAuth, getUserPreference)
+	.post(generalAuth, saveUserPreference)
+	.put(generalAuth, saveUserPreference)
+	.delete(generalAuth, deleteUserPreference);
 
 router.route("/property/list/:page?/:limit?").get(tenantAuth, listProperty);
 
