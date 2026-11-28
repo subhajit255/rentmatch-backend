@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { query, Request, Response } from "express";
+import { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { MESSAGE } from "../../../../constants/message";
 import { findEmailToUserDetails, getDetailsByEmail } from "../../../../services/common/commonFunction.service";
@@ -51,7 +51,7 @@ export const memberSubscriptionStatusUpdate = async (req: Request, res: Response
 export const appVersionUpdate = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const { type, vlu } = req.body;
-		if (type == 'android') {
+		if (type == "android") {
 			const subscriptionStatus = await appVersionModel.findOneAndUpdate(
 				{}, // Empty filter to target the first document
 				{ app_version_android: vlu }, // Update operation
@@ -61,7 +61,7 @@ export const appVersionUpdate = async (req: Request, res: Response): Promise<any
 				message: MESSAGE.get.succ,
 				result: subscriptionStatus.app_version_android
 			});
-		} else if (type == 'ios') {
+		} else if (type == "ios") {
 			const subscriptionStatus = await appVersionModel.findOneAndUpdate(
 				{}, // Empty filter to target the first document
 				{ app_version_ios: vlu }, // Update operation
@@ -79,15 +79,15 @@ export const appVersionUpdate = async (req: Request, res: Response): Promise<any
 			error
 		});
 	}
-}
+};
 
 export const appVersionChecking = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const { type, vlu } = req.params;
 		let subscriptionStatus;
-		if (type == 'android') {
+		if (type == "android") {
 			subscriptionStatus = await appVersionModel.findOne({ app_version_android: vlu });
-		} else if (type == 'ios') {
+		} else if (type == "ios") {
 			subscriptionStatus = await appVersionModel.findOne({ app_version_ios: vlu });
 		}
 		const exists = !!subscriptionStatus; // Convert to boolean
@@ -139,7 +139,7 @@ export const deleteAccountweb = async (req: Request, res: Response): Promise<any
 			is_subscribe: fetchMemberId?.is_subscribe,
 			devices_token: fetchMemberId?.devices_token,
 			date: fetchMemberId?.date,
-			last_login_date: fetchMemberId?.last_login_date,
+			last_login_date: fetchMemberId?.last_login_date
 		}).save();
 
 		//delete member
@@ -149,7 +149,6 @@ export const deleteAccountweb = async (req: Request, res: Response): Promise<any
 			message: MESSAGE.delete.succ,
 			result: fetchMemberId
 		});
-
 	} catch (error) {
 		console.log(error);
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -171,11 +170,11 @@ export const addHelpDeak = async (req: Request, res: Response): Promise<any> => 
 			support_type: support_type,
 			issue: issue,
 			member: userDetails?._id
-		})
+		});
 		return res.status(StatusCodes.CREATED).json({
 			message: MESSAGE.post.succ,
 			result: isCreated
-		})
+		});
 	} catch (error) {
 		console.log(error);
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -183,33 +182,24 @@ export const addHelpDeak = async (req: Request, res: Response): Promise<any> => 
 			error
 		});
 	}
-}
+};
 
 export const listHelpDeak = async (req: Request, res: Response): Promise<any> => {
 	const userDetails = await getDetailsByEmail(req.user.role);
 
-	const query =
-		userDetails?.role === ROLES.super_admin
-			? {}
-			: { member: userDetails?._id };
+	const query = userDetails?.role === ROLES.super_admin ? {} : { member: userDetails?._id };
 
 	const fetchData = await HelpDeskModel.find(query).lean();
 	return res.status(StatusCodes.OK).json({
 		message: MESSAGE.get.succ,
-		result: fetchData,
+		result: fetchData
 	});
-}
-
+};
 
 // CREATE Ticket
 export const createTicket = async (req: Request, res: Response): Promise<any> => {
 	console.log("sdfvgbhj", req.user);
-	const {
-		support_type,
-		priority,
-		issue_desc,
-		issue_actions
-	} = req.body;
+	const { support_type, priority, issue_desc, issue_actions } = req.body;
 
 	const ticket_number = Math.floor(Math.random() * 1000000).toString();
 	const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
@@ -225,7 +215,7 @@ export const createTicket = async (req: Request, res: Response): Promise<any> =>
 		if (findByIdUser) {
 			return res.status(StatusCodes.OK).json({
 				message: MESSAGE.custom("You already have an open ticket"),
-				result: findByIdUser,
+				result: findByIdUser
 			});
 		}
 		const ticket = await SupportFeedBackModel.create({
@@ -239,7 +229,7 @@ export const createTicket = async (req: Request, res: Response): Promise<any> =>
 		});
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.post.succ,
-			result: ticket,
+			result: ticket
 		});
 	} catch (error) {
 		console.log(error);
@@ -248,13 +238,16 @@ export const createTicket = async (req: Request, res: Response): Promise<any> =>
 			error
 		});
 	}
-}
+};
 
 // GET all tickets
 export const getTickets = async (req: Request, res: Response): Promise<any> => {
 	const { page, limit } = req.params;
 	const userDetails = await getDetailsByEmail(req.user.email);
-	const query = userDetails?.role === ROLES.super_admin || userDetails?.role === ROLES.admin ? {} : { user_id: userDetails?._id };
+	const query =
+		userDetails?.role === ROLES.super_admin || userDetails?.role === ROLES.admin
+			? {}
+			: { user_id: userDetails?._id };
 	try {
 		const tickets = await SupportFeedBackModel.find(query).populate("user_id").sort({ createdAt: -1 }).lean();
 		const result = await advancedFilterPaginate(tickets as any, { page, limit });
@@ -268,7 +261,6 @@ export const getTickets = async (req: Request, res: Response): Promise<any> => {
 				limit
 			}
 		});
-
 	} catch (error) {
 		console.log(error);
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -276,7 +268,7 @@ export const getTickets = async (req: Request, res: Response): Promise<any> => {
 			error
 		});
 	}
-}
+};
 
 // Filter for a ticket the current user may access: admins any ticket, others only their own.
 // Returns null for a missing/invalid id or unknown user (an undefined `_id` would match any ticket).
@@ -301,7 +293,7 @@ export const getTicket = async (req: Request, res: Response): Promise<any> => {
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
-			result: ticket,
+			result: ticket
 		});
 	} catch (error) {
 		console.log(error);
@@ -310,16 +302,11 @@ export const getTicket = async (req: Request, res: Response): Promise<any> => {
 			error
 		});
 	}
-}
+};
 
 // UPDATE ticket fields
 export const updateTicket = async (req: Request, res: Response): Promise<any> => {
-	const {
-		support_type,
-		priority,
-		issue_desc,
-		issue_actions
-	} = req.body;
+	const { support_type, priority, issue_desc, issue_actions } = req.body;
 	const filter = await ticketAccessFilter(req);
 	if (!filter) return res.status(StatusCodes.BAD_REQUEST).json({ message: "Invalid ticket id" });
 	try {
@@ -332,7 +319,7 @@ export const updateTicket = async (req: Request, res: Response): Promise<any> =>
 		if (!ticket) return res.status(404).json({ message: "Ticket not found" });
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
-			result: ticket,
+			result: ticket
 		});
 	} catch (error) {
 		console.log(error);
@@ -341,7 +328,7 @@ export const updateTicket = async (req: Request, res: Response): Promise<any> =>
 			error
 		});
 	}
-}
+};
 
 // ADD an action (comment/status change)
 export const addAction = async (req: Request, res: Response): Promise<any> => {
@@ -351,14 +338,13 @@ export const addAction = async (req: Request, res: Response): Promise<any> => {
 		const ticket = await SupportFeedBackModel.findOne(filter);
 		if (!ticket) return res.status(404).json({ message: "Ticket not found" });
 
-
 		if (req.body.status) {
 			ticket.status = req.body.status;
 		}
 		await ticket.save();
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.put.succ,
-			result: ticket,
+			result: ticket
 		});
 	} catch (error) {
 		console.log(error);
@@ -367,7 +353,7 @@ export const addAction = async (req: Request, res: Response): Promise<any> => {
 			error
 		});
 	}
-}
+};
 
 // DELETE Ticket
 export const deleteTicket = async (req: Request, res: Response): Promise<any> => {
@@ -377,7 +363,7 @@ export const deleteTicket = async (req: Request, res: Response): Promise<any> =>
 		const deleted = await SupportFeedBackModel.findOneAndDelete(filter);
 		if (!deleted) return res.status(404).json({ message: "Ticket not found" });
 		return res.status(StatusCodes.OK).json({
-			message: MESSAGE.delete.succ,
+			message: MESSAGE.delete.succ
 		});
 	} catch (error) {
 		console.log(error);
@@ -386,4 +372,4 @@ export const deleteTicket = async (req: Request, res: Response): Promise<any> =>
 			error
 		});
 	}
-}
+};
