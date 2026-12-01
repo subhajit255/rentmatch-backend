@@ -48,14 +48,14 @@ export const memberCreateSubscription = async (req: Request, res: Response): Pro
 				amount: price as number,
 				transaction_type: "DEBITED",
 				message: "Your Amount Debited for Subscription"
-			}
+			};
 			// Process payment
 			payment = await processPayment(
-				member_id?.toString(),     //memberId
-				subscription_id,     //orderId
-				price as number,     //amount
-				"DEBITED",     //transaction_status
-				"Your Amount Debited for Subscription",  //message 
+				member_id?.toString(), //memberId
+				subscription_id, //orderId
+				price as number, //amount
+				"DEBITED", //transaction_status
+				"Your Amount Debited for Subscription" //message
 			);
 			// console.log("payment", payment);
 		}
@@ -64,7 +64,6 @@ export const memberCreateSubscription = async (req: Request, res: Response): Pro
 			message: MESSAGE.post.succ,
 			result: { user_details: memberSubscription, payment }
 		});
-
 	} catch (error) {
 		console.log(error);
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -111,7 +110,6 @@ export const userSubscriptionVerify = async (req: Request, res: Response): Promi
 // 				participant_payment_status: TRANSACTION_STATUS.success,
 // 			};
 
-
 // 			// verifyPaymentViaStripe(paymentIntent_id, member_objectId, payment_respons);
 // 			const transaction_objectId = await TransactionModel.findOne({ payment_intent_id: paymentIntent_id, member_objectId: member_objectId }).lean();
 // 			const status = "success";
@@ -142,7 +140,6 @@ export const userSubscriptionVerify = async (req: Request, res: Response): Promi
 // }
 // };
 
-
 export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Response): Promise<any> => {
 	const { paymentIntent_id, payment_respons } = req.body;
 
@@ -160,7 +157,9 @@ export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Resp
 		return res.status(StatusCodes.UNAUTHORIZED).json({ status: false, message: "Member not found", data: {} });
 	}
 	if (req.body.member_objectId && String(req.body.member_objectId) !== String(me._id)) {
-		return res.status(StatusCodes.FORBIDDEN).json({ status: false, message: "Cannot verify another member's payment", data: {} });
+		return res
+			.status(StatusCodes.FORBIDDEN)
+			.json({ status: false, message: "Cannot verify another member's payment", data: {} });
 	}
 	const member_objectId = String(me._id);
 
@@ -255,7 +254,6 @@ export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Resp
 			data: updatedTransaction,
 			member: updatedMember
 		});
-
 	} catch (error) {
 		console.log(error);
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -264,7 +262,6 @@ export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Resp
 		});
 	}
 };
-
 
 export const cancelMemberSubscription = async (req: Request, res: Response): Promise<any> => {
 	try {
@@ -280,7 +277,8 @@ export const cancelMemberSubscription = async (req: Request, res: Response): Pro
 
 		// If a Stripe recurring subscription ID was stored in latest transaction, cancel it cleanly
 		const latestTx = await TransactionModel.findOne({ member_objectId: me._id }).sort({ _id: -1 }).lean();
-		const stripeSubId = (latestTx as any)?.respons_data?.subscription || (latestTx as any)?.payment_data?.subscription;
+		const stripeSubId =
+			(latestTx as any)?.respons_data?.subscription || (latestTx as any)?.payment_data?.subscription;
 		if (stripeSubId && typeof stripeSubId === "string" && stripeSubId.startsWith("sub_")) {
 			try {
 				await stripe.subscriptions.cancel(stripeSubId);
@@ -402,7 +400,12 @@ export const getMemberSubscriptionHistory = async (req: Request, res: Response):
 			let resolvedStatus = "PENDING";
 			if (isLatestOverall && currentSubscription?.status === SUBSCRIPTION_STATUS.cancelled) {
 				resolvedStatus = "CANCELLED";
-			} else if (isLatestOverall && currentSubscription?.status === SUBSCRIPTION_STATUS.approved && me.is_subscribe) {
+			} else if (
+				isLatestOverall &&
+				currentSubscription?.status === SUBSCRIPTION_STATUS.approved &&
+				"is_subscribe" in me &&
+				me.is_subscribe
+			) {
 				resolvedStatus = "ACTIVE";
 			} else if (paymentSucceeded) {
 				resolvedStatus = "PAID";
@@ -440,7 +443,7 @@ export const getMemberSubscriptionHistory = async (req: Request, res: Response):
 			const endDate = calculateCycleEndDate(startDate, cycle);
 			const subStatus =
 				currentSubscription.status === SUBSCRIPTION_STATUS.approved
-					? me.is_subscribe
+					? ("is_subscribe" in me ? me.is_subscribe : false)
 						? "ACTIVE"
 						: "PAID"
 					: currentSubscription.status || "PENDING";
