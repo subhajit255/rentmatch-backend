@@ -1,7 +1,9 @@
 import express from "express";
 import { upload } from "../../../../middlewares/multer.middleware";
 import generalAuth from "../../../../middlewares/auth/generalAuth.middleware";
-import { acceptRejectpropertyRequest, addProperty, addWishlistProperty, deleteProperty, detailsProperty, exploerPropertyList, listProperty, listWishlistProperty, propertyDocumentUpdate, propertyMasterCreate, propertyMasterDelete, propertyMasterList, propertyRecivedRequest, propertyRecivedRequestDetails, propertyWiseRecivedRequest, removeWishlistProperty, setRentalAvailability, updateProperty, listcategoryWishlistProperty, listExploerProperty } from "../../controllers/PropertyManagment/Property.controller";
+import groupOwnerAuth from "../../../../middlewares/auth/groupOwnerAuth.middleware";
+import { submitUserReport, listUserReports, reviewUserReport } from "../../controllers/userManagment/userReport.controller";
+import { acceptRejectpropertyRequest, addProperty, saveDraftProperty, scanPropertyImages, adminPropertyList, adminVerifyProperty, addWishlistProperty, deleteProperty, detailsProperty, exploerPropertyList, listProperty, listWishlistProperty, propertyDocumentUpdate, propertyMasterCreate, propertyMasterDelete, propertyMasterList, propertyRecivedRequest, propertyRecivedRequestDetails, propertyWiseRecivedRequest, removeWishlistProperty, setRentalAvailability, updateProperty, listcategoryWishlistProperty, listExploerProperty } from "../../controllers/PropertyManagment/Property.controller";
 import { postDetails, postList, recivedpostRequestList, recivedpostRequestDetails,
 	tenantInvitations, sendpostRequest, acceptRejectPostRequest, savePostAdd, savePostList, savePostRemove } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";
 import { listSubscription } from "../../controllers/GroupOwner/subscription/subscription.controller";
@@ -23,6 +25,8 @@ import { addAction, createTicket, deleteTicket, getTicket, getTickets, updateTic
 const router = express.Router();
 
 router.route("/property/add").post(generalAuth, addProperty);
+router.route("/property/save-draft").post(generalAuth, saveDraftProperty);
+router.route("/property/scan-images").post(generalAuth, upload.array("images", 20), scanPropertyImages);
 router.route("/property/document-update").post(generalAuth, upload.fields([{ name: "images", maxCount: 5 }, { name: "videos", maxCount: 1 }, { name: "floor_plans", maxCount: 5 }]), propertyDocumentUpdate);
 
 //fillter
@@ -107,3 +111,12 @@ router.route("/feed-back/status-update/:id").patch(generalAuth, addAction);
 router.route("/feed-back/:id").delete(generalAuth, deleteTicket);
 
 module.exports = router;
+
+// User chat reports & admin moderation
+router.route("/user-report/submit").post(generalAuth, submitUserReport);
+router.route("/user-report/list").get(groupOwnerAuth, listUserReports);
+router.route("/user-report/review/:id").patch(groupOwnerAuth, reviewUserReport);
+
+// Admin & Superadmin property verification & approval
+router.route("/property/admin/list").get(groupOwnerAuth, adminPropertyList);
+router.route("/property/admin/verify/:propertyId").patch(groupOwnerAuth, adminVerifyProperty);

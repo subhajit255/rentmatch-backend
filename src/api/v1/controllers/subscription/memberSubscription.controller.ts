@@ -8,7 +8,7 @@ import MemberModel from "../../../../model/models/usersManagmentModel/member.mod
 import { STRIPE_SECRET_KEY } from "../../../../config/config";
 import { transactionStatusUpdate } from "../../../../services/transaction/transaction.service";
 import TransactionModel from "../../../../model/models/transactionModel/transaction.model";
-import { SUBSCRIPTION_STATUS, TRANSACTION_STATUS } from "../../../../constants/status/status";
+import { PAYMENT_STATUS, SUBSCRIPTION_STATUS, TRANSACTION_STATUS } from "../../../../constants/status/status";
 import { getDetailsByEmail } from "../../../../services/common/commonFunction.service";
 const stripe = require("stripe")(STRIPE_SECRET_KEY);
 // const stripe = require("stripe")(STRIPE_SECRET_KEY);
@@ -213,7 +213,8 @@ export const verifySubscriptionPaymentViaStripe = async (req: Request, res: Resp
 		// Prepare transaction update payload
 		const transactionPayload = {
 			transaction_objectId: transaction?._id ?? "",
-			payment_status: TRANSACTION_STATUS.success,
+			payment_status: PAYMENT_STATUS.paid,
+			transaction_status: TRANSACTION_STATUS.success,
 			respons_data: payment_respons || {}
 		};
 
@@ -321,6 +322,35 @@ export const cancelMemberSubscription = async (req: Request, res: Response): Pro
 	}
 };
 
+const calculateCycleEndDate = (startDateVal: any, cycle?: string): string => {
+	const base = startDateVal ? new Date(startDateVal) : new Date();
+	if (isNaN(base.getTime())) return "";
+	const end = new Date(base.getTime());
+	const upperCycle = String(cycle || "MONTHLY").toUpperCase();
+	switch (upperCycle) {
+		case "WEEKLY":
+			end.setDate(end.getDate() + 7);
+			break;
+		case "FORTNIGHTLY":
+			end.setDate(end.getDate() + 14);
+			break;
+		case "QUARTERLY":
+			end.setMonth(end.getMonth() + 3);
+			break;
+		case "HALF_YEARLY":
+			end.setMonth(end.getMonth() + 6);
+			break;
+		case "YEARLY":
+			end.setFullYear(end.getFullYear() + 1);
+			break;
+		case "MONTHLY":
+		default:
+			end.setMonth(end.getMonth() + 1);
+			break;
+	}
+	return end.toISOString();
+};
+
 export const getMemberSubscriptionHistory = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const me = await getDetailsByEmail(req.user?.email);
@@ -332,6 +362,10 @@ export const getMemberSubscriptionHistory = async (req: Request, res: Response):
 			});
 		}
 
+		const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+		const limit = Math.max(1, parseInt(String(req.query.limit || "10"), 10) || 10);
+		const skip = (page - 1) * limit;
+
 		const currentSubscription = await MemberSubscriptionModel.findOne({ member_id: me._id })
 			.populate({
 				path: "subscription_id",
@@ -340,6 +374,8 @@ export const getMemberSubscriptionHistory = async (req: Request, res: Response):
 			})
 			.lean();
 
+		const totalItems = await TransactionModel.countDocuments({ member_objectId: me._id });
+
 		const transactions = await TransactionModel.find({ member_objectId: me._id })
 			.populate({
 				path: "subscription_objectId",
@@ -347,51 +383,101 @@ export const getMemberSubscriptionHistory = async (req: Request, res: Response):
 				select: "_id name price cycles_for_subscription role_type description"
 			})
 			.sort({ _id: -1 })
+			.skip(skip)
+			.limit(limit)
 			.lean();
 
 		let history = transactions.map((tx: any, idx: number) => {
-			const isLatest = idx === 0;
-			const isCancelledCurrent =
-				isLatest && currentSubscription?.status === SUBSCRIPTION_STATUS.cancelled;
+			const isLatestOverall = page === 1 && idx === 0;
+			const cycle = tx.subscription_objectId?.cycles_for_subscription || "MONTHLY";
+			const startDate = tx.transaction_date || tx.createdAt || tx.updatedAt;
+			const endDate = calculateCycleEndDate(startDate, cycle);
+
+			const paymentSucceeded =
+				tx.transaction_status === TRANSACTION_STATUS.success ||
+				tx.payment_status === TRANSACTION_STATUS.success ||
+				tx.payment_status === PAYMENT_STATUS.paid ||
+				tx.respons_data?.status === "succeeded";
+
+			let resolvedStatus = "PENDING";
+			if (isLatestOverall && currentSubscription?.status === SUBSCRIPTION_STATUS.cancelled) {
+				resolvedStatus = "CANCELLED";
+			} else if (isLatestOverall && currentSubscription?.status === SUBSCRIPTION_STATUS.approved && me.is_subscribe) {
+				resolvedStatus = "ACTIVE";
+			} else if (paymentSucceeded) {
+				resolvedStatus = "PAID";
+			} else if (tx.payment_status === PAYMENT_STATUS.failed) {
+				resolvedStatus = "FAILED";
+			} else if (tx.transaction_status === TRANSACTION_STATUS.cancel) {
+				resolvedStatus = "CANCELLED";
+			}
+
 			return {
 				_id: tx._id,
 				plan: tx.subscription_objectId || null,
 				plan_name: tx.subscription_objectId?.name || "Subscription Plan",
-				cycles: tx.subscription_objectId?.cycles_for_subscription || "MONTHLY",
+				cycles: cycle,
 				amount: tx.amount ?? tx.subscription_objectId?.price ?? 0,
 				payment_intent_id: tx.payment_intent_id || "",
-				payment_status: tx.payment_status || "PENDING",
-				transaction_status: isCancelledCurrent ? "CANCELLED" : (tx.transaction_status || tx.payment_status || "PENDING"),
-				date: tx.transaction_date || tx.createdAt || tx.updatedAt,
+				payment_status: resolvedStatus,
+				transaction_status: resolvedStatus,
+				start_date: startDate,
+				end_date: endDate,
+				date: startDate,
 				message: tx.message || ""
 			};
 		});
 
 		// Fallback if member has a MemberSubscriptionModel record without TransactionModel entries
-		if (history.length === 0 && currentSubscription) {
+		let finalTotalItems = totalItems;
+		if (totalItems === 0 && page === 1 && currentSubscription) {
 			const subPlan = (currentSubscription as any).subscription_id;
+			const cycle = subPlan?.cycles_for_subscription || "MONTHLY";
+			const startDate =
+				(currentSubscription as any).updatedAt ||
+				(currentSubscription as any).createdAt ||
+				new Date().toISOString();
+			const endDate = calculateCycleEndDate(startDate, cycle);
+			const subStatus =
+				currentSubscription.status === SUBSCRIPTION_STATUS.approved
+					? me.is_subscribe
+						? "ACTIVE"
+						: "PAID"
+					: currentSubscription.status || "PENDING";
+
 			history = [
 				{
 					_id: currentSubscription._id,
 					plan: subPlan || null,
 					plan_name: subPlan?.name || "Subscription Plan",
-					cycles: subPlan?.cycles_for_subscription || "MONTHLY",
+					cycles: cycle,
 					amount: currentSubscription.price ?? subPlan?.price ?? 0,
 					payment_intent_id: "",
-					payment_status: currentSubscription.status === SUBSCRIPTION_STATUS.approved ? "PAID" : currentSubscription.status,
-					transaction_status: currentSubscription.status || "PENDING",
-					date: (currentSubscription as any).updatedAt || (currentSubscription as any).createdAt || new Date().toISOString(),
+					payment_status: subStatus,
+					transaction_status: subStatus,
+					start_date: startDate,
+					end_date: endDate,
+					date: startDate,
 					message: "Membership subscription"
 				}
 			];
+			finalTotalItems = 1;
 		}
+
+		const totalPages = Math.max(1, Math.ceil(finalTotalItems / limit));
 
 		return res.status(StatusCodes.OK).json({
 			status: true,
 			message: MESSAGE.get.succ,
 			result: {
 				currentSubscription,
-				history
+				history,
+				pagination: {
+					totalItems: finalTotalItems,
+					totalPages,
+					currentPage: page,
+					limit
+				}
 			}
 		});
 	} catch (error) {

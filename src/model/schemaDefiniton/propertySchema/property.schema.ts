@@ -2,7 +2,7 @@ import { Schema } from "mongoose";
 import SCHEMA_DEFINITION_PROPERTY from "../../../constants/model/model.constant";
 import { IProperty } from "../../../@types/interfaces/propertySchema.interface";
 import { GENERAL_SCHEMA_OPTIONS } from "../../../constants/model/schemaOption";
-import { PATES_STATUS, STATUS } from "../../../constants/status/status";
+import { PATES_STATUS, PROPERTY_LIFECYCLE_STATUS, STATUS } from "../../../constants/status/status";
 const mongoose = require("mongoose");
 
 const imageSchema = new mongoose.Schema({
@@ -351,6 +351,21 @@ const propertySchema: Schema<IProperty> = new Schema<IProperty>(
 		is_complete: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false
+		},
+		status: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			enum: [
+				PROPERTY_LIFECYCLE_STATUS.submitted,
+				PROPERTY_LIFECYCLE_STATUS.approved,
+				PROPERTY_LIFECYCLE_STATUS.rejected,
+				PROPERTY_LIFECYCLE_STATUS.in_progress,
+				PROPERTY_LIFECYCLE_STATUS.draft
+			],
+			default: PROPERTY_LIFECYCLE_STATUS.submitted
+		},
+		rejection_reason: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			default: null
 		},
 		is_active: {
 			// Added to match previous structure

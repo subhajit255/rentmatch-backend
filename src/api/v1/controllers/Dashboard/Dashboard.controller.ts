@@ -203,7 +203,7 @@ export const dashboardCount = async (req: Request, res: Response): Promise<any> 
 
 		} else if (role === ROLES.admin || role === ROLES.super_admin) {
 			result.totalPostSaved = await MemberModel.countDocuments();
-			result.totalMyProperty = await PropertyModel.countDocuments();
+			result.totalMyProperty = await PropertyModel.countDocuments({ status: { $ne: "DRAFT" } });
 			result.totalScheduled = await ScheduleModel.countDocuments();
 			result.totalNewMessages = await MessageModel.countDocuments();
 			result.totalPostRequests = await RequestPropertyModel.countDocuments();

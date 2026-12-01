@@ -234,7 +234,7 @@ export const memberManagementDetails = async (req: Request, res: Response): Prom
 export const memberManagementPropertyList = async (req: Request, res: Response): Promise<any> => {
 	const { page, limit, uid } = req.params;
 	try {
-		const propertyList = await PropertyModel.find({ created_by: uid })
+		const propertyList = await PropertyModel.find({ created_by: uid, status: { $ne: "DRAFT" } })
 			.populate('created_by')
 			.populate('property_details.basic.property_type_id')
 			.sort({ createdAt: -1 })

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { MESSAGE } from "../../../../constants/message";
 import { uploadImageToS3Service } from "../../../../services/uploadImageS3/UploadImageS3";
+import { scanAndSanitizeImage } from "../../../../services/security/imageScanner.service";
 import PropertyModel from "../../../../model/models/propertyModel/Property.model";
 import { findEmailToUserDetails, getDetailsByEmail } from "../../../../services/common/commonFunction.service";
 import mongoose from "mongoose";
@@ -52,6 +53,8 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			sort_by_price,
 			property_type,
 			pets_allowed,
+			outdoor_features,
+			interior_features,
 			lat,
 			lng
 		} = req.query;
@@ -60,8 +63,8 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		// 1. DYNAMIC QUERY BUILDER
 		// =======================
 		const query: any = {
-			"property_details.basic.is_available_for_rent": true,
-			is_active: true
+			is_active: true,
+			status: "APPROVED"
 		};
 		// User input is used as a literal in regexes (no ReDoS / regex injection) and
 		// coerced to string so `?field[$ne]=x` can't inject Mongo operators.
@@ -142,18 +145,80 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			};
 		}
 
+		// ---------- Outdoor Features (array match) ----------
+		if (outdoor_features) {
+			const outList = (
+				typeof outdoor_features === "string"
+					? outdoor_features.split(",")
+					: Array.isArray(outdoor_features)
+						? outdoor_features
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			for (const feat of outList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: [
+						{ "property_details.outdoor.features": { $regex: reg } },
+						{ "property_details.outdoor.outdoor_entertaining": { $regex: reg } },
+						{ "property_details.amenities_features": { $regex: reg } }
+					]
+				});
+			}
+		}
+
+		// ---------- Interior Features (array match across all interior categories) ----------
+		if (interior_features) {
+			const intList = (
+				typeof interior_features === "string"
+					? interior_features.split(",")
+					: Array.isArray(interior_features)
+						? interior_features
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			const interiorFields = [
+				"property_details.interior.living_spaces",
+				"property_details.interior.climate_and_comfort",
+				"property_details.interior.kitchen_features",
+				"property_details.interior.bedroom_features",
+				"property_details.interior.bathroom_features",
+				"property_details.interior.laundry",
+				"property_details.interior.storage",
+				"property_details.interior.security_and_access",
+				"property_details.interior.finishes_and_extras",
+				"property_details.interior.tech_and_connectivity",
+				"property_details.amenities_features"
+			];
+
+			for (const feat of intList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: interiorFields.map((field) => ({ [field]: { $regex: reg } }))
+				});
+			}
+		}
+
 		// ---------- Search Fields ----------
-		const buildSearchQuery = (term: string) => ({
-			$or: [
-				{ "property_details.basic.property_name": { $regex: escapeRegex(term), $options: "i" } }
-				// { "property_details.basic.full_address": { $regex: term, $options: "i" } },
-				// { "property_details.basic.suburb": { $regex: term, $options: "i" } },
-				// { "property_details.basic.state": { $regex: term, $options: "i" } },
-				// { "property_details.basic.country": { $regex: term, $options: "i" } },
-				// { "property_details.additional_information.description": { $regex: term, $options: "i" } },
-				// { property_id: { $regex: term, $options: "i" } }
-			]
-		});
+		const buildSearchQuery = (term: string) => {
+			const safe = escapeRegex(term);
+			return {
+				$or: [
+					{ "property_details.basic.property_name": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.full_address": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.suburb": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.subrup": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.region_area": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.state": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.postcode": { $regex: safe, $options: "i" } },
+					{ "property_details.basic.zip": { $regex: safe, $options: "i" } }
+				]
+			};
+		};
 
 		if (search) {
 			andConditions.push(buildSearchQuery(search as string));
@@ -356,8 +421,8 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 		// 1. DYNAMIC QUERY BUILDER
 		// =======================
 		const query: any = {
-			"property_details.basic.is_available_for_rent": true,
-			is_active: true
+			is_active: true,
+			status: "APPROVED"
 		};
 		// User input is used as a literal in regexes (no ReDoS / regex injection) and
 		// coerced to string so `?field[$ne]=x` can't inject Mongo operators.
@@ -657,7 +722,8 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				outdoor,
 				additional_information,
 				amenities_features,
-				nearby_amenities
+				nearby_amenities,
+				documents
 			},
 			property_owner,
 			is_complete,
@@ -696,8 +762,22 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 			if (nearby_amenities !== undefined) updateData["property_details.nearby_amenities"] = nearby_amenities;
 			if (additional_information !== undefined)
 				updateData["property_details.additional_information"] = additional_information;
+			if (documents !== undefined) {
+				if (documents.images !== undefined) updateData["property_details.documents.images"] = documents.images;
+				if (documents.videos !== undefined) updateData["property_details.documents.videos"] = documents.videos;
+				if (documents.floor_plans !== undefined) updateData["property_details.documents.floor_plans"] = documents.floor_plans;
+			}
 			if (is_complete !== undefined) updateData.is_complete = is_complete;
 			if (is_active !== undefined) updateData.is_active = is_active;
+			if (req.body.status !== undefined) {
+				updateData.status = req.body.status;
+				if (req.body.status === "SUBMITTED") {
+					updateData.rejection_reason = null;
+				}
+			} else if (is_complete === true) {
+				updateData.status = "SUBMITTED";
+				updateData.rejection_reason = null;
+			}
 
 			// If no update data provided, return error or early response
 			if (Object.keys(updateData).length === 0) {
@@ -772,7 +852,44 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 	}
 };
 
+export const scanPropertyImages = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const files: Express.Multer.File[] = Array.isArray(req.files)
+			? req.files
+			: (req.files as any)?.images || [];
+
+		if (!files.length) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "No images provided for scanning"
+			});
+		}
+
+		const results: Array<{ name: string; safe: boolean; reason?: string }> = [];
+		for (const file of files) {
+			const scan = await scanAndSanitizeImage(file);
+			if (scan.safe) {
+				results.push({ name: file.originalname, safe: true });
+			} else {
+				results.push({ name: file.originalname, safe: false, reason: scan.reason });
+			}
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			results
+		});
+	} catch (error: any) {
+		console.error("Error scanning property images:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to scan images"
+		});
+	}
+};
+
 export const propertyDocumentUpdate = async (req: Request, res: Response): Promise<any> => {
+	try {
 	const propertyId = req.body.property_object_id; // Support ID from params or body
 	console.log("propertyId", propertyId);
 
@@ -781,18 +898,17 @@ export const propertyDocumentUpdate = async (req: Request, res: Response): Promi
 		req.files && "images" in req.files
 			? (req.files.images as Express.Multer.File[]).map(async (file) => {
 					const fileName = file.originalname;
-					const fileBuffer = file.buffer;
-					const fileType = fileName.split(".").pop()?.toLowerCase();
-
-					if (!fileType || !["jpg", "jpeg", "png", "gif"].includes(fileType)) {
-						throw new Error(
-							`Invalid image file type. Only JPG, JPEG, PNG, GIF are allowed. File name: ${fileName}`
-						);
+					const scan = await scanAndSanitizeImage(file);
+					if (!scan.safe) {
+						throw new Error(`Rejected "${fileName}": ${scan.reason}`);
 					}
-					// console.log("fileName, fileBuffer::", fileName, fileBuffer);
 
-					const imageUrl = await uploadImageToS3Service("property/images", file);
-					// console.log("imageUr::l", imageUrl);
+					const sanitizedFile = {
+						...file,
+						buffer: scan.sanitizedBuffer,
+						size: scan.sanitizedBuffer.length
+					};
+					const imageUrl = await uploadImageToS3Service("property/images", sanitizedFile);
 
 					if (imageUrl !== null) {
 						return { url: imageUrl, name: fileName };
@@ -870,6 +986,13 @@ export const propertyDocumentUpdate = async (req: Request, res: Response): Promi
 		message: "Property updated successfully",
 		data: savedProperty
 	});
+	} catch (error: any) {
+		console.error("Error updating property documents:", error);
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			success: false,
+			message: error?.message || "Failed to upload property documents"
+		});
+	}
 };
 
 export const listProperty = async (req: Request, res: Response): Promise<any> => {
@@ -1967,7 +2090,7 @@ export const propertyMasterDelete = async (req: Request, res: Response): Promise
 
 export const listfeaturedProperty = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const faqList = await PropertyModel.find({ is_cms_featured: true })
+		const faqList = await PropertyModel.find({ is_cms_featured: true, is_active: true, status: "APPROVED" })
 			.populate({ path: "created_by" })
 			.populate({ path: "property_details.basic.property_type_id" })
 			.sort({ createdAt: -1 })
@@ -1987,7 +2110,7 @@ export const listfeaturedProperty = async (req: Request, res: Response): Promise
 
 export const featuredPropertyList = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const faqList = await PropertyModel.find()
+		const faqList = await PropertyModel.find({ status: { $ne: "DRAFT" } })
 			.populate({ path: "created_by" })
 			.populate({ path: "property_details.basic.property_type_id" })
 			.sort({ createdAt: -1 })
@@ -2020,5 +2143,275 @@ export const addfeaturedProperty = async (req: Request, res: Response): Promise<
 	} catch (error) {
 		console.error(error);
 		return res.status(500).json({ error: "Internal server error" });
+	}
+};
+
+
+export const saveDraftProperty = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const propertyId = req.body.property_object_id || req.body._id;
+		const userDetails = await findEmailToUserDetails(req.user.email, req.user.role);
+		const userFullDetails = await getDetailsByEmail(req.user.email);
+
+		if (!userDetails?._id && !userFullDetails?._id) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				success: false,
+				message: "Unauthorized"
+			});
+		}
+
+		const {
+			property_details = {},
+			property_owner
+		} = req.body;
+
+		const rawBasic = { ...(property_details?.basic || {}) };
+		// Avoid Mongoose ObjectId cast error if property_type_id is empty in a partial draft
+		if (!rawBasic.property_type_id || !mongoose.Types.ObjectId.isValid(rawBasic.property_type_id)) {
+			delete rawBasic.property_type_id;
+		}
+		rawBasic.is_available_for_rent = false;
+
+		const userFullAddress = [
+			userFullDetails?.address_line_1,
+			userFullDetails?.address_line_2,
+			userFullDetails?.city,
+			userFullDetails?.state,
+			userFullDetails?.zip,
+			userFullDetails?.country
+		]
+			.filter((part): part is string => Boolean(part?.trim()))
+			.join(", ");
+
+		const propertyOwner = {
+			first_name: userFullDetails?.first_name ?? property_owner?.first_name ?? null,
+			middle_name: userFullDetails?.middle_name ?? property_owner?.middle_name ?? null,
+			last_name: userFullDetails?.last_name ?? property_owner?.last_name ?? null,
+			phone_number: userFullDetails?.phone_number ?? property_owner?.phone_number ?? null,
+			email: userFullDetails?.email ?? property_owner?.email ?? null,
+			full_address: userFullAddress || property_owner?.full_address || null
+		};
+
+		if (propertyId && mongoose.Types.ObjectId.isValid(propertyId)) {
+			const existing = await PropertyModel.findById(propertyId).lean();
+			if (!existing) {
+				return res.status(StatusCodes.NOT_FOUND).json({
+					success: false,
+					message: "Draft property not found"
+				});
+			}
+
+			// Do not downgrade already SUBMITTED / APPROVED / IN_PROGRESS properties to DRAFT
+			const nextStatus = existing.status === "DRAFT" || !existing.status ? "DRAFT" : existing.status;
+
+			const updateData: any = {
+				property_owner: propertyOwner,
+				is_complete: false,
+				status: nextStatus
+			};
+			if (property_details.basic !== undefined) updateData["property_details.basic"] = rawBasic;
+			if (property_details.rent_details !== undefined) updateData["property_details.rent_details"] = property_details.rent_details;
+			if (property_details.features !== undefined) updateData["property_details.features"] = property_details.features;
+			if (property_details.interior !== undefined) updateData["property_details.interior"] = property_details.interior;
+			if (property_details.outdoor !== undefined) updateData["property_details.outdoor"] = property_details.outdoor;
+			if (property_details.additional_information !== undefined) updateData["property_details.additional_information"] = property_details.additional_information;
+			if (property_details.amenities_features !== undefined) updateData["property_details.amenities_features"] = property_details.amenities_features;
+			if (property_details.nearby_amenities !== undefined) updateData["property_details.nearby_amenities"] = property_details.nearby_amenities;
+			if (property_details.documents !== undefined) {
+				if (property_details.documents.images !== undefined) updateData["property_details.documents.images"] = property_details.documents.images;
+				if (property_details.documents.videos !== undefined) updateData["property_details.documents.videos"] = property_details.documents.videos;
+				if (property_details.documents.floor_plans !== undefined) updateData["property_details.documents.floor_plans"] = property_details.documents.floor_plans;
+			}
+
+			const updated = await PropertyModel.findByIdAndUpdate(propertyId, { $set: updateData }, {
+				new: true,
+				runValidators: false
+			});
+
+			return res.status(StatusCodes.OK).json({
+				success: true,
+				message: "Draft saved successfully",
+				data: updated
+			});
+		}
+
+		const shortId = await generateShortId(6);
+		const draftDoc = new PropertyModel({
+			property_id: shortId,
+			created_by: userFullDetails?._id || userDetails?._id,
+			property_owner: propertyOwner,
+			is_complete: false,
+			is_active: true,
+			status: "DRAFT",
+			property_details: {
+				basic: rawBasic,
+				rent_details: property_details.rent_details || {},
+				features: property_details.features || {},
+				interior: property_details.interior || {},
+				outdoor: property_details.outdoor || {},
+				additional_information: property_details.additional_information || {},
+				amenities_features: property_details.amenities_features || [],
+				nearby_amenities: property_details.nearby_amenities || []
+			}
+		});
+
+		const saved = await draftDoc.save({ validateBeforeSave: false });
+		return res.status(StatusCodes.CREATED).json({
+			success: true,
+			message: "Draft saved successfully",
+			data: saved
+		});
+	} catch (error: any) {
+		console.error("Error saving draft property:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to save draft property"
+		});
+	}
+};
+
+export const adminPropertyList = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
+		const limit = Math.max(1, parseInt(String(req.query.limit || "10"), 10));
+		const statusFilter = String(req.query.status || "ALL").toUpperCase();
+		const search = String(req.query.search || "").trim();
+
+		const query: any = {
+			status: { $ne: "DRAFT" }
+		};
+
+		if (["SUBMITTED", "APPROVED", "REJECTED"].includes(statusFilter)) {
+			query.status = statusFilter;
+		}
+
+		if (search) {
+			const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			query.$or = [
+				{ "property_details.basic.property_name": { $regex: escaped, $options: "i" } },
+				{ "property_details.basic.full_address": { $regex: escaped, $options: "i" } },
+				{ "property_details.basic.subrup": { $regex: escaped, $options: "i" } },
+				{ "property_owner.name": { $regex: escaped, $options: "i" } },
+				{ "property_owner.email": { $regex: escaped, $options: "i" } }
+			];
+		}
+
+		const skip = (page - 1) * limit;
+		const [data, total] = await Promise.all([
+			PropertyModel.find(query)
+				.populate({ path: "created_by", select: "first_name last_name email role phone_number" })
+				.populate({ path: "property_details.basic.property_type_id" })
+				.sort({ createdAt: -1 })
+				.skip(skip)
+				.limit(limit)
+				.lean(),
+			PropertyModel.countDocuments(query)
+		]);
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: MESSAGE.get.succ,
+			result: {
+				data,
+				pagination: {
+					total,
+					page,
+					limit,
+					totalPages: Math.max(1, Math.ceil(total / limit))
+				}
+			}
+		});
+	} catch (error: any) {
+		console.error("Error listing admin properties:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to load properties"
+		});
+	}
+};
+
+export const adminVerifyProperty = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const propertyId = String(req.params.propertyId || "");
+		const status = String(req.body?.status || "").toUpperCase();
+		const rejectionReason = String(req.body?.rejection_reason || "").trim();
+
+		if (!mongoose.Types.ObjectId.isValid(propertyId)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Invalid property ID"
+			});
+		}
+
+		if (!["APPROVED", "REJECTED", "SUBMITTED"].includes(status)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Status must be APPROVED, REJECTED, or SUBMITTED"
+			});
+		}
+
+		if (status === "REJECTED" && !rejectionReason) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Rejection reason is required when rejecting a property"
+			});
+		}
+
+		const updateFields: Record<string, any> = { status };
+		if (status === "APPROVED") {
+			updateFields.is_active = true;
+			updateFields.rejection_reason = null;
+			updateFields["property_details.basic.is_available_for_rent"] = true;
+		} else if (status === "REJECTED") {
+			updateFields.rejection_reason = rejectionReason;
+			updateFields["property_details.basic.is_available_for_rent"] = false;
+		} else if (status === "SUBMITTED") {
+			updateFields.rejection_reason = null;
+		}
+
+		const updated = await PropertyModel.findByIdAndUpdate(
+			propertyId,
+			{ $set: updateFields },
+			{ new: true }
+		).lean();
+
+		if (!updated) {
+			return res.status(StatusCodes.NOT_FOUND).json({
+				success: false,
+				message: "Property not found"
+			});
+		}
+
+		if (updated.created_by) {
+			try {
+				const propName = updated?.property_details?.basic?.property_name || "Your property";
+				const statusLabel =
+					status === "APPROVED"
+						? "approved and is now visible to renters"
+						: status === "REJECTED"
+							? `rejected. Reason: ${rejectionReason}. Please update and resubmit your property for review`
+							: "moved back to Submitted";
+				await notification({
+					user_id: String(updated.created_by),
+					title: `Property ${status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Rejected" : "Verification Update"}`,
+					message: `${propName} has been ${statusLabel}.`,
+					type: "PROPERTY_VERIFICATION"
+				} as any);
+			} catch (notifErr) {
+				console.warn("Property verification notification failed:", notifErr);
+			}
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: `Property status updated to ${status}`,
+			data: updated
+		});
+	} catch (error: any) {
+		console.error("Error verifying property:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to update property status"
+		});
 	}
 };

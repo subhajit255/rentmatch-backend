@@ -184,6 +184,8 @@ export interface PropertyDetails {
 export interface IPropertySchema extends ICreated {
 	property_id: string | null;
 	is_complete: boolean;
+	status?: "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "DRAFT" | null;
+	rejection_reason?: string | null;
 	is_available_for_rent: boolean;
 	is_active: boolean;
 	is_cms_featured: boolean;

@@ -30,10 +30,13 @@ export const transaction = async (transactionPayload: any) => {
 
 export const transactionStatusUpdate = async (transactionPayload: any) => {
 	try {
-		const updateData = {
+		const updateData: Record<string, any> = {
 			payment_status: transactionPayload.payment_status,
 			respons_data: transactionPayload.respons_data ? transactionPayload.respons_data : null
 		};
+		if (transactionPayload.transaction_status) {
+			updateData.transaction_status = transactionPayload.transaction_status;
+		}
 		// Find the transaction by id
 		const transactionResult = await transactionModel.findOne({ _id: transactionPayload.transaction_objectId });
 		// Update the transaction

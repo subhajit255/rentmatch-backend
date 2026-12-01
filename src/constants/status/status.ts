@@ -104,3 +104,11 @@ export const POLICY_TYPE = {
 };
 
 
+
+export const PROPERTY_LIFECYCLE_STATUS = {
+	submitted: "SUBMITTED",
+	approved: "APPROVED",
+	rejected: "REJECTED",
+	in_progress: "IN_PROGRESS",
+	draft: "DRAFT"
+};
