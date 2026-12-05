@@ -14,14 +14,36 @@ const propertysPostSchema: Schema<IPropertyPost> = new Schema<IPropertyPost>(
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
 		},
 		property_type_object_id: {
-			...SCHEMA_DEFINITION_PROPERTY.requiredObjectId,
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullObjectId,
 			ref: "property_types"
+		},
+		lease_term: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			default: "12 months"
 		},
 		move_in_requirements: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
 		},
+		move_in_from: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
+		},
+		move_in_by: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
+		},
+		move_in_flexibility: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			default: "A little flexible"
+		},
 		location: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
+		},
+		preferred_suburbs: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullArray,
+			default: []
+		},
+		search_radius_km: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 5
 		},
 		rentalCityPreference: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
@@ -41,16 +63,28 @@ const propertysPostSchema: Schema<IPropertyPost> = new Schema<IPropertyPost>(
 		start_size: { ...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber },
 		end_size: { ...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber },
 		garages: {
-			...SCHEMA_DEFINITION_PROPERTY.requiredNumber
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
 		},
 		bathrooms: {
-			...SCHEMA_DEFINITION_PROPERTY.requiredNumber
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
 		},
 		bedrooms: {
-			...SCHEMA_DEFINITION_PROPERTY.requiredNumber
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
 		},
 		balcony: {
-			...SCHEMA_DEFINITION_PROPERTY.requiredNumber
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
+		},
+		adults: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 1
+		},
+		children: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
 		},
 		amenities: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullArray
@@ -64,6 +98,33 @@ const propertysPostSchema: Schema<IPropertyPost> = new Schema<IPropertyPost>(
 
 		smoking_preference: { ...SCHEMA_DEFINITION_PROPERTY.optionalNullString },
 
+		furnishing: { ...SCHEMA_DEFINITION_PROPERTY.optionalNullString, default: "Unfurnished" },
+
+		home_needs: {
+			type: Schema.Types.Mixed,
+			default: {}
+		},
+
+		requires_disability_friendly_home: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+			default: false
+		},
+
+		accessibility_needs: {
+			type: Schema.Types.Mixed,
+			default: {}
+		},
+
+		share_accessibility_consent: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+			default: false
+		},
+
+		privacy_consent: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+			default: false
+		},
+
 		created_by: {
 			...SCHEMA_DEFINITION_PROPERTY.requiredObjectId,
 			ref: "members"
@@ -74,7 +135,7 @@ const propertysPostSchema: Schema<IPropertyPost> = new Schema<IPropertyPost>(
 		},
 		status: {
 			...SCHEMA_DEFINITION_PROPERTY.requiredString,
-			enum: [STATUS.active, STATUS.inactive, STATUS.pending, STATUS.cancelled],
+			enum: [STATUS.active, STATUS.inactive, STATUS.pending, STATUS.cancelled, "DRAFT"],
 			default: STATUS.active
 		},
 		is_active: {

@@ -148,7 +148,15 @@ export interface RentDetails {
 	rent_details_lease_terms: string | null;
 }
 
+export interface Accessibility {
+	is_disability_friendly: boolean;
+	features: string[];
+	narrowest_doorway_mm?: number | string | null;
+	confirmation_method?: "OWNER_STATEMENT" | "PHOTOS_ADDED" | "INSPECTED_BY_AGENCY" | null;
+}
+
 export interface BasicDetails {
+	listing_headline?: string | null;
 	property_no: string | null;
 	property_name: string;
 	property_type_id: Types.ObjectId | null;
@@ -161,6 +169,7 @@ export interface BasicDetails {
 	latitude: string | null;
 	longitude: string | null;
 	full_address: string;
+	address_visibility?: "SUBURB_ONLY" | "FULL_ADDRESS";
 }
 export interface propertyOwner {
 	first_name: string | null;
@@ -175,6 +184,7 @@ export interface PropertyDetails {
 	basic: BasicDetails;
 	rent_details: RentDetails;
 	features: Features;
+	accessibility?: Accessibility;
 	interior: Interior;
 	outdoor: Outdoor;
 	additional_information: AdditionalInformation;
@@ -184,6 +194,7 @@ export interface PropertyDetails {
 export interface IPropertySchema extends ICreated {
 	property_id: string | null;
 	is_complete: boolean;
+	owner_authority_confirmed?: boolean;
 	status?: "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "DRAFT" | null;
 	rejection_reason?: string | null;
 	is_available_for_rent: boolean;

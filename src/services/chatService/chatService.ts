@@ -3,6 +3,7 @@ import { Server as HttpServer } from "http";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import MessageModel from "../../model/models/service/chat/messag.model";
+import ChatUserPreferenceModel from "../../model/models/service/chat/chatUserPreference.model";
 import MemberModel from "../../model/models/usersManagmentModel/member.model";
 import { getDetailsByEmail } from "../common/commonFunction.service";
 
@@ -284,6 +285,19 @@ export const ChatService = (httpServer: HttpServer): Server => {
 				// Validate required fields
 				if (!roomId || !sender || !receiver || !content) {
 					socket.emit("messageError", { error: "Missing required fields" });
+					return;
+				}
+
+				const blockedPref = await ChatUserPreferenceModel.findOne({
+					is_blocked: true,
+					$or: [
+						{ user_id: sender, target_user_id: receiver },
+						{ user_id: receiver, target_user_id: sender }
+					]
+				}).lean();
+
+				if (blockedPref) {
+					socket.emit("messageError", { error: "Messaging is blocked between these users" });
 					return;
 				}
 

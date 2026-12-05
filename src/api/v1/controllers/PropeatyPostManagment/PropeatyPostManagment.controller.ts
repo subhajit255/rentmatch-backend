@@ -48,10 +48,18 @@ export const addPost = async (req: Request, res: Response): Promise<any> => {
 		subject,
 		about_post,
 		property_type_object_id,
+		lease_term,
 		move_in_requirements,
+		move_in_from,
+		move_in_by,
+		move_in_flexibility,
 		location,
+		preferred_suburbs,
+		search_radius_km,
 		rentalCityPreference,
 		rentalStatePreference,
+		latitude,
+		longitude,
 		start_price,
 		end_price,
 		start_size,
@@ -59,50 +67,82 @@ export const addPost = async (req: Request, res: Response): Promise<any> => {
 		garages,
 		bathrooms,
 		bedrooms,
+		adults,
+		children,
 		about_you,
 		employment_status,
 		pets,
 		smoking_preference,
+		furnishing,
+		home_needs,
+		requires_disability_friendly_home,
+		accessibility_needs,
+		share_accessibility_consent,
+		privacy_consent,
 		balcony,
-		amenities
+		amenities,
+		status
 	} = req.body;
 
 	const userDetails = await findEmailToUserDetails(req.user.email, ROLES.tenant);
 	try {
+		const isDraft = String(status || "").toUpperCase() === "DRAFT";
+		const validPropertyTypeId =
+			property_type_object_id && mongoose.Types.ObjectId.isValid(property_type_object_id)
+				? property_type_object_id
+				: null;
+
 		const isCreatePostInstanse = {
 			subject,
 			about_post,
-			property_type_object_id,
-			move_in_requirements,
-			location,
+			property_type_object_id: validPropertyTypeId,
+			lease_term: lease_term || "12 months",
+			move_in_requirements: move_in_requirements || move_in_from || null,
+			move_in_from: move_in_from || move_in_requirements || null,
+			move_in_by: move_in_by || null,
+			move_in_flexibility: move_in_flexibility || "A little flexible",
+			location: location || (Array.isArray(preferred_suburbs) && preferred_suburbs[0]) || null,
+			preferred_suburbs: Array.isArray(preferred_suburbs) ? preferred_suburbs : location ? [location] : [],
+			search_radius_km: search_radius_km !== undefined ? Number(search_radius_km) : 5,
 			rentalCityPreference,
 			rentalStatePreference,
+			latitude: latitude ?? null,
+			longitude: longitude ?? null,
 			start_price,
 			end_price,
 			start_size,
 			end_size,
-			garages,
-			bathrooms,
-			bedrooms,
-			balcony,
-			amenities,
+			garages: garages !== undefined && garages !== "" ? Number(garages) : 0,
+			bathrooms: bathrooms !== undefined && bathrooms !== "" ? Number(bathrooms) : 0,
+			bedrooms: bedrooms !== undefined && bedrooms !== "" ? Number(bedrooms) : 0,
+			balcony: balcony !== undefined && balcony !== "" ? Number(balcony) : 0,
+			adults: adults !== undefined && adults !== "" ? Number(adults) : 1,
+			children: children !== undefined && children !== "" ? Number(children) : 0,
+			amenities: Array.isArray(amenities) ? amenities : [],
 			about_you,
 			employment_status,
 			pets,
 			smoking_preference,
+			furnishing: furnishing || "Unfurnished",
+			home_needs: home_needs || {},
+			requires_disability_friendly_home: Boolean(requires_disability_friendly_home),
+			accessibility_needs: accessibility_needs || {},
+			share_accessibility_consent: Boolean(share_accessibility_consent),
+			privacy_consent: Boolean(privacy_consent),
+			status: isDraft ? "DRAFT" : "ACTIVE",
+			is_active: !isDraft,
 			created_by: userDetails?._id
 		};
-		// console.log("isCreatePostInstanse", isCreatePostInstanse);
 
 		const propertyPost = await PropatyPostModel.create(isCreatePostInstanse);
 
 		return res.status(StatusCodes.OK).json({
-			message: MESSAGE.get.succ,
+			message: isDraft ? "Draft saved successfully" : MESSAGE.get.succ,
 			result: propertyPost
 		});
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
-			message: MESSAGE.custom("Property type fetch unsuccessful!"),
+			message: MESSAGE.custom("Failed to save rental brief!"),
 			error
 		});
 	}
@@ -119,7 +159,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 		query = { created_by: userDetails?._id };
 		userId = userDetails?._id;
 	} else {
-		query = { is_active: true };
+		query = { is_active: true, status: { $ne: "DRAFT" } };
 	}
 	console.log("userId", userId);
 
@@ -348,6 +388,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 									$or: [
 										{ subject: { $regex: reg } },
 										{ location: { $regex: reg } },
+										{ preferred_suburbs: { $regex: reg } },
 										{ rentalCityPreference: { $regex: reg } },
 										{ rentalStatePreference: { $regex: reg } },
 										{ about_post: { $regex: reg } },
@@ -367,6 +408,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 								searchConditions.push({
 									$or: [
 										{ location: { $regex: reg } },
+										{ preferred_suburbs: { $regex: reg } },
 										{ rentalCityPreference: { $regex: reg } },
 										{ rentalStatePreference: { $regex: reg } },
 										{ "created_by.city": { $regex: reg } },
@@ -512,8 +554,18 @@ export const postUpdate = async (req: Request, res: Response): Promise<any> => {
 		subject,
 		about_post,
 		property_type_object_id,
+		lease_term,
 		move_in_requirements,
+		move_in_from,
+		move_in_by,
+		move_in_flexibility,
 		location,
+		preferred_suburbs,
+		search_radius_km,
+		rentalCityPreference,
+		rentalStatePreference,
+		latitude,
+		longitude,
 		start_price,
 		end_price,
 		start_size,
@@ -521,34 +573,71 @@ export const postUpdate = async (req: Request, res: Response): Promise<any> => {
 		garages,
 		bathrooms,
 		bedrooms,
+		adults,
+		children,
 		balcony,
 		amenities,
 		about_you,
 		employment_status,
 		pets,
-		smoking_preference
+		smoking_preference,
+		furnishing,
+		home_needs,
+		requires_disability_friendly_home,
+		accessibility_needs,
+		share_accessibility_consent,
+		privacy_consent,
+		status
 	} = req.body;
 
-	const isUpdatePostInstanse = {
+	const isDraft = String(status || "").toUpperCase() === "DRAFT";
+	const validPropertyTypeId =
+		property_type_object_id && mongoose.Types.ObjectId.isValid(property_type_object_id)
+			? property_type_object_id
+			: null;
+
+	const isUpdatePostInstanse: Record<string, any> = {
 		subject,
 		about_post,
-		property_type_object_id,
-		move_in_requirements,
-		location,
+		property_type_object_id: validPropertyTypeId,
+		lease_term: lease_term || "12 months",
+		move_in_requirements: move_in_requirements || move_in_from || null,
+		move_in_from: move_in_from || move_in_requirements || null,
+		move_in_by: move_in_by || null,
+		move_in_flexibility: move_in_flexibility || "A little flexible",
+		location: location || (Array.isArray(preferred_suburbs) && preferred_suburbs[0]) || null,
+		preferred_suburbs: Array.isArray(preferred_suburbs) ? preferred_suburbs : location ? [location] : [],
+		search_radius_km: search_radius_km !== undefined ? Number(search_radius_km) : 5,
+		rentalCityPreference,
+		rentalStatePreference,
+		latitude: latitude ?? null,
+		longitude: longitude ?? null,
 		start_price,
 		end_price,
 		start_size,
 		end_size,
-		garages,
-		bathrooms,
-		bedrooms,
-		balcony,
-		amenities,
+		garages: garages !== undefined && garages !== "" ? Number(garages) : 0,
+		bathrooms: bathrooms !== undefined && bathrooms !== "" ? Number(bathrooms) : 0,
+		bedrooms: bedrooms !== undefined && bedrooms !== "" ? Number(bedrooms) : 0,
+		balcony: balcony !== undefined && balcony !== "" ? Number(balcony) : 0,
+		adults: adults !== undefined && adults !== "" ? Number(adults) : 1,
+		children: children !== undefined && children !== "" ? Number(children) : 0,
+		amenities: Array.isArray(amenities) ? amenities : [],
 		about_you,
 		employment_status,
 		pets,
-		smoking_preference
+		smoking_preference,
+		furnishing: furnishing || "Unfurnished",
+		home_needs: home_needs || {},
+		requires_disability_friendly_home: Boolean(requires_disability_friendly_home),
+		accessibility_needs: accessibility_needs || {},
+		share_accessibility_consent: Boolean(share_accessibility_consent),
+		privacy_consent: Boolean(privacy_consent)
 	};
+	if (status !== undefined) {
+		isUpdatePostInstanse.status = isDraft ? "DRAFT" : "ACTIVE";
+		isUpdatePostInstanse.is_active = !isDraft;
+	}
 	const filter = await ownedPostFilter(req);
 	if (!filter) {
 		return res.status(StatusCodes.BAD_REQUEST).json({ message: MESSAGE.custom("Invalid post id!") });

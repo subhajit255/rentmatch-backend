@@ -20,6 +20,7 @@ import { SUBSCRIPTION_STATUS } from "../../../../constants/status/status";
 import { subscribe } from "diagnostics_channel";
 import { checkUserSubscription } from "../../../../utils/helper";
 import SubscriptionModel from "../../../../model/models/subscriptionModel/subscription.model";
+import { notification } from "../../../../services/notification/notification/notification.service";
 
 export const memberList = async (req: Request, res: Response): Promise<any> => {
 	let { role, page, limit } = req.params;
@@ -41,7 +42,7 @@ export const memberList = async (req: Request, res: Response): Promise<any> => {
 		});
 	}
 	try {
-		const members = await model.find({ role });
+		const members = await model.find({ role }).sort({ createdAt: -1, _id: -1 });
 		// console.log("members", members);
 
 		const membersWithPermission = [];
@@ -690,6 +691,360 @@ export const deleteUser = async (req: Request, res: Response): Promise<any> => {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.custom("Something went wrong!"),
 			error
+		});
+	}
+};
+
+export const getPmOnboardingStatus = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const email = req.user?.email;
+		if (!email) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({ success: false, message: "Unauthorized" });
+		}
+
+		const member = await MemberModel.findOne({ email, role: ROLES.property_manager })
+			.select("-password -otp")
+			.lean();
+
+		if (!member) {
+			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			result: member
+		});
+	} catch (error: any) {
+		console.error("Error fetching PM onboarding status:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to fetch onboarding status"
+		});
+	}
+};
+
+export const submitPmVerification = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const email = req.user?.email;
+		if (!email) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({ success: false, message: "Unauthorized" });
+		}
+
+		const {
+			state_or_territory,
+			professional_category,
+			licence_number,
+			legal_name_on_register,
+			agency_trading_name_and_abn,
+			consent_to_register_check
+		} = req.body;
+
+		if (
+			!state_or_territory?.trim() ||
+			!professional_category?.trim() ||
+			!licence_number?.trim() ||
+			!legal_name_on_register?.trim() ||
+			!agency_trading_name_and_abn?.trim()
+		) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "All agency and registration details are required"
+			});
+		}
+
+		if (!consent_to_register_check) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "You must consent to the register check before submitting"
+			});
+		}
+
+		const updated = await MemberModel.findOneAndUpdate(
+			{ email, role: ROLES.property_manager },
+			{
+				$set: {
+					"professional_verification.status": "SUBMITTED",
+					"professional_verification.state_or_territory": state_or_territory.trim(),
+					"professional_verification.professional_category": professional_category.trim(),
+					"professional_verification.licence_number": licence_number.trim(),
+					"professional_verification.legal_name_on_register": legal_name_on_register.trim(),
+					"professional_verification.agency_trading_name_and_abn": agency_trading_name_and_abn.trim(),
+					"professional_verification.consent_to_register_check": true,
+					"professional_verification.submitted_at": new Date(),
+					"professional_verification.rejection_reason": null
+				}
+			},
+			{ new: true }
+		)
+			.select("-password -otp")
+			.lean();
+
+		if (!updated) {
+			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: "Professional account request submitted for administrator approval",
+			result: updated
+		});
+	} catch (error: any) {
+		console.error("Error submitting PM verification:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to submit verification request"
+		});
+	}
+};
+
+export const completePmOnboardingSetup = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const email = req.user?.email;
+		if (!email) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({ success: false, message: "Unauthorized" });
+		}
+
+		const member = await MemberModel.findOne({ email, role: ROLES.property_manager }).lean();
+		if (!member) {
+			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
+		}
+
+		if (member?.professional_verification?.status !== "APPROVED") {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Administrator approval is required before completing onboarding"
+			});
+		}
+
+		if (!member.is_subscribe) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "An active subscription plan is required before completing onboarding"
+			});
+		}
+
+		const teamInvites: string[] = Array.isArray(req.body?.team_invites)
+			? req.body.team_invites.map((s: any) => String(s).trim()).filter(Boolean)
+			: [];
+		const listingFeedUrl: string | null = req.body?.listing_feed_url
+			? String(req.body.listing_feed_url).trim()
+			: null;
+
+		const updated = await MemberModel.findByIdAndUpdate(
+			member._id,
+			{
+				$set: {
+					onboarding_completed: true,
+					"professional_verification.team_invites": teamInvites,
+					"professional_verification.listing_feed_url": listingFeedUrl
+				}
+			},
+			{ new: true }
+		)
+			.select("-password -otp")
+			.lean();
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: "Onboarding completed! Your Property Manager workspace is now unlocked.",
+			result: updated
+		});
+	} catch (error: any) {
+		console.error("Error completing PM onboarding:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to complete onboarding"
+		});
+	}
+};
+
+export const reviewPmVerification = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const uid = String(req.params.uid || "");
+		const status = String(req.body?.status || "").toUpperCase();
+		const rejectionReason = String(req.body?.rejection_reason || "").trim();
+
+		if (!mongoose.Types.ObjectId.isValid(uid)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({ success: false, message: "Invalid member ID" });
+		}
+
+		if (!["APPROVED", "REJECTED"].includes(status)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Status must be APPROVED or REJECTED"
+			});
+		}
+
+		if (status === "REJECTED" && !rejectionReason) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Rejection reason is required when rejecting a property manager"
+			});
+		}
+
+		const updateSet: Record<string, any> = {
+			"professional_verification.status": status,
+			"professional_verification.reviewed_at": new Date(),
+			"professional_verification.rejection_reason": status === "REJECTED" ? rejectionReason : null
+		};
+		if (status === "APPROVED") {
+			updateSet.is_active = true;
+		}
+
+		const updated = await MemberModel.findOneAndUpdate(
+			{ _id: uid, role: ROLES.property_manager },
+			{ $set: updateSet },
+			{ new: true }
+		)
+			.select("-password -otp")
+			.lean();
+
+		if (!updated) {
+			return res.status(StatusCodes.NOT_FOUND).json({
+				success: false,
+				message: "Property manager not found"
+			});
+		}
+
+		try {
+			await notification({
+				user_id: String(updated._id),
+				title:
+					status === "APPROVED"
+						? "Professional Account Approved"
+						: "Professional Account Request Rejected",
+				message:
+					status === "APPROVED"
+						? "Your agency verification has been approved! Please go to Account verification to choose your plan and complete setup."
+						: `Your agency verification request was rejected. Reason: ${rejectionReason}. Please update your details and resubmit.`,
+				type: "PM_VERIFICATION"
+			} as any);
+		} catch (notifErr) {
+			console.warn("PM verification notification failed:", notifErr);
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: `Property manager verification ${status.toLowerCase()} successfully`,
+			result: updated
+		});
+	} catch (error: any) {
+		console.error("Error reviewing PM verification:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to review property manager verification"
+		});
+	}
+};
+
+export const getPmAgentboxFeeds = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const email = req.user?.email;
+		if (!email) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({ success: false, message: "Unauthorized" });
+		}
+
+		const member = await MemberModel.findOne({ email, role: ROLES.property_manager })
+			.select("professional_verification is_subscribe onboarding_completed")
+			.lean();
+
+		if (!member) {
+			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			result: {
+				verification_status: member?.professional_verification?.status || "NOT_SUBMITTED",
+				feeds: member?.professional_verification?.agentbox_feeds || []
+			}
+		});
+	} catch (error: any) {
+		console.error("Error fetching Agentbox feeds:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to fetch Agentbox feeds"
+		});
+	}
+};
+
+export const linkPmAgentboxFeed = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const email = req.user?.email;
+		if (!email) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({ success: false, message: "Unauthorized" });
+		}
+
+		const officeName = String(req.body?.office_name || "").trim();
+		const agentId = String(req.body?.agent_id || "").trim().toUpperCase();
+
+		if (!officeName) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Office name is required"
+			});
+		}
+
+		if (!/^[A-Z0-9]{6}$/.test(agentId)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Agentbox Agent ID must be 6 letters/characters (e.g. HRBPRP)"
+			});
+		}
+
+		const member = await MemberModel.findOne({ email, role: ROLES.property_manager }).lean();
+		if (!member) {
+			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
+		}
+
+		if (member?.professional_verification?.status !== "APPROVED") {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Available once your Agency Account is approved."
+			});
+		}
+
+		const existingFeeds: any[] = member?.professional_verification?.agentbox_feeds || [];
+		if (existingFeeds.some((f) => String(f?.agent_id).toUpperCase() === agentId)) {
+			return res.status(StatusCodes.CONFLICT).json({
+				success: false,
+				message: `Agent ID ${agentId} is already linked`
+			});
+		}
+
+		const newFeed = {
+			office_name: officeName,
+			agent_id: agentId,
+			status: "Waiting for first feed",
+			last_file: null,
+			live_listings: 0,
+			needs_attention: 0,
+			note: null,
+			created_at: new Date()
+		};
+
+		const updated = await MemberModel.findByIdAndUpdate(
+			member._id,
+			{
+				$push: {
+					"professional_verification.agentbox_feeds": newFeed
+				}
+			},
+			{ new: true }
+		)
+			.select("professional_verification")
+			.lean();
+
+		return res.status(StatusCodes.CREATED).json({
+			success: true,
+			message: "Agentbox office linked. Waiting for first feed.",
+			result: updated?.professional_verification?.agentbox_feeds || []
+		});
+	} catch (error: any) {
+		console.error("Error linking Agentbox feed:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: error?.message || "Failed to link Agentbox office"
 		});
 	}
 };

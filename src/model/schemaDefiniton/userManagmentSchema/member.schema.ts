@@ -55,6 +55,38 @@ const memberSchema: Schema<IMember> = new Schema<IMember>(
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false
 		},
+		onboarding_completed: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+			default: false
+		},
+		professional_verification: {
+			status: {
+				...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+				enum: ["NOT_SUBMITTED", "SUBMITTED", "APPROVED", "REJECTED", null],
+				default: "NOT_SUBMITTED"
+			},
+			state_or_territory: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			professional_category: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			licence_number: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			legal_name_on_register: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			agency_trading_name_and_abn: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			consent_to_register_check: {
+				...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+				default: false
+			},
+			submitted_at: SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
+			reviewed_at: SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
+			rejection_reason: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			team_invites: {
+				...SCHEMA_DEFINITION_PROPERTY.optionalNullArray,
+				default: []
+			},
+			listing_feed_url: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+			agentbox_feeds: {
+				...SCHEMA_DEFINITION_PROPERTY.optionalNullArray,
+				default: []
+			}
+		},
 		is_registered: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false

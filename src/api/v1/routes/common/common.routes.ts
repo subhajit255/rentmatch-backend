@@ -2,7 +2,7 @@ import express from "express";
 import { upload } from "../../../../middlewares/multer.middleware";
 import generalAuth from "../../../../middlewares/auth/generalAuth.middleware";
 import groupOwnerAuth from "../../../../middlewares/auth/groupOwnerAuth.middleware";
-import { submitUserReport, listUserReports, reviewUserReport } from "../../controllers/userManagment/userReport.controller";
+import { submitUserReport, listUserReports, reviewUserReport } from "../../controllers/Chat/Chat.controller";
 import { acceptRejectpropertyRequest, addProperty, saveDraftProperty, scanPropertyImages, adminPropertyList, adminVerifyProperty, addWishlistProperty, deleteProperty, detailsProperty, exploerPropertyList, listProperty, listWishlistProperty, propertyDocumentUpdate, propertyMasterCreate, propertyMasterDelete, propertyMasterList, propertyRecivedRequest, propertyRecivedRequestDetails, propertyWiseRecivedRequest, removeWishlistProperty, setRentalAvailability, updateProperty, listcategoryWishlistProperty, listExploerProperty } from "../../controllers/PropertyManagment/Property.controller";
 import { postDetails, postList, recivedpostRequestList, recivedpostRequestDetails,
 	tenantInvitations, sendpostRequest, acceptRejectPostRequest, savePostAdd, savePostList, savePostRemove } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";

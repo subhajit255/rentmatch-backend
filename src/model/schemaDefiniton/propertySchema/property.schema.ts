@@ -255,6 +255,11 @@ const propertyOwnerSchema = new mongoose.Schema({
 	}
 });
 const basicDetailsSchema = new mongoose.Schema({
+	listing_headline: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+		trim: true,
+		maxlength: [160, "Listing headline cannot be more than 160 characters"]
+	},
 	property_no: {
 		...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
 		maxlength: [50, "Property No cannot be more than 50 characters"]
@@ -315,6 +320,30 @@ const basicDetailsSchema = new mongoose.Schema({
 	full_address: {
 		...SCHEMA_DEFINITION_PROPERTY.requiredString
 		// maxlength: [100, "Full Address cannot be more than 100 characters"]
+	},
+	address_visibility: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+		enum: ["SUBURB_ONLY", "FULL_ADDRESS"],
+		default: "SUBURB_ONLY"
+	}
+});
+
+const accessibilitySchema = new mongoose.Schema({
+	is_disability_friendly: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+		default: false
+	},
+	features: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalNullArray
+	},
+	narrowest_doorway_mm: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+		trim: true
+	},
+	confirmation_method: {
+		...SCHEMA_DEFINITION_PROPERTY.optionalNullString,
+		enum: ["OWNER_STATEMENT", "PHOTOS_ADDED", "INSPECTED_BY_AGENCY", null],
+		default: null
 	}
 });
 
@@ -331,6 +360,7 @@ const propertyDetailsSchema = new mongoose.Schema({
 	basic: basicDetailsSchema,
 	rent_details: rentDetailsSchema,
 	features: featuresSchema,
+	accessibility: accessibilitySchema,
 	interior: interiorSchema,
 	outdoor: outdoorSchema,
 	additional_information: additionalInformationSchema,
@@ -349,6 +379,10 @@ const propertySchema: Schema<IProperty> = new Schema<IProperty>(
 			...SCHEMA_DEFINITION_PROPERTY.optionalNullString
 		},
 		is_complete: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
+			default: false
+		},
+		owner_authority_confirmed: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false
 		},

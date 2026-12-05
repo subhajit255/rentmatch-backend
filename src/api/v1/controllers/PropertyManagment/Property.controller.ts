@@ -27,6 +27,53 @@ import { ROLES } from "../../../../constants/roles/roles";
 import { notification } from "../../../../services/notification/notification/notification.service";
 import { get } from "axios";
 
+const numericRangeCond = (fieldPath: string, min?: number, max?: number) => {
+	const converted = {
+		$convert: { input: `$${fieldPath}`, to: "double", onError: null, onNull: null }
+	};
+	const checks: any[] = [{ $ne: [converted, null] }];
+	if (min !== undefined && !isNaN(min)) checks.push({ $gte: [converted, min] });
+	if (max !== undefined && !isNaN(max) && max < Number.MAX_SAFE_INTEGER) checks.push({ $lte: [converted, max] });
+	return { $expr: checks.length === 1 ? checks[0] : { $and: checks } };
+};
+
+const ALL_FEATURE_ARRAY_FIELDS = [
+	"property_details.amenities_features",
+	"property_details.accessibility.features",
+	"property_details.outdoor.features",
+	"property_details.outdoor.outdoor_entering_area",
+	"property_details.outdoor.outdoor_entertaining",
+	"property_details.interior.living_spaces",
+	"property_details.interior.climate_and_comfort",
+	"property_details.interior.kitchen_features",
+	"property_details.interior.bedroom_features",
+	"property_details.interior.bathroom_features",
+	"property_details.interior.laundry",
+	"property_details.interior.storage",
+	"property_details.interior.security_and_access",
+	"property_details.interior.finishes_and_extras",
+	"property_details.interior.tech_and_connectivity"
+];
+
+const buildAmenityMatchConditions = (amenityList: string[], escapeRegex: (v: unknown) => string) => {
+	return amenityList.map((raw) => {
+		const normalized = raw.trim().toLowerCase().replace(/[-_]+/g, " ");
+		const reg = new RegExp(escapeRegex(normalized).replace(/\s+/g, "[\\s\\-_]*"), "i");
+		const orList: any[] = ALL_FEATURE_ARRAY_FIELDS.map((field) => ({ [field]: { $regex: reg } }));
+		if (normalized.includes("pet")) {
+			orList.push({ "property_details.additional_information.pets": "ALLOWED" });
+		}
+		if (normalized.includes("balcony")) {
+			orList.push({ "property_details.outdoor.balcony": true });
+		}
+		if (normalized.includes("parking") || normalized.includes("garage")) {
+			orList.push(numericRangeCond("property_details.features.parking", 1));
+			orList.push(numericRangeCond("property_details.features.no_of_garage", 1));
+		}
+		return { $or: orList };
+	});
+};
+
 export const exploerPropertyList = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const page = parseInt((req.params.page as string) || "1", 10);
@@ -55,6 +102,8 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			pets_allowed,
 			outdoor_features,
 			interior_features,
+			accessibility,
+			disability_friendly,
 			lat,
 			lng
 		} = req.query;
@@ -87,32 +136,35 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		}
 
 		// ---------- Bedrooms Filter ----------
-		if (bedrooms) {
-			query["property_details.features.no_of_bedrooms"] = {
-				$gte: Number(bedrooms)
-			};
+		if (bedrooms && !isNaN(Number(bedrooms)) && Number(bedrooms) > 0) {
+			andConditions.push(numericRangeCond("property_details.features.no_of_bedrooms", Number(bedrooms)));
 		}
 
 		// ---------- Bathrooms Filter ----------
-		if (bathrooms) {
-			query["property_details.features.no_of_bathrooms"] = {
-				$gte: Number(bathrooms)
-			};
+		if (bathrooms && !isNaN(Number(bathrooms)) && Number(bathrooms) > 0) {
+			andConditions.push(numericRangeCond("property_details.features.no_of_bathrooms", Number(bathrooms)));
 		}
 
-		// ---------- Garages ----------
-		if (garages) {
+		// ---------- Garages / Car spaces ----------
+		if (garages && !isNaN(Number(garages)) && Number(garages) > 0) {
+			const minGarages = Number(garages);
 			andConditions.push({
 				$or: [
-					{ "property_details.features.parking": { $gte: Number(garages) } },
-					{ "property_details.features.no_of_garage": { $gte: Number(garages) } }
+					numericRangeCond("property_details.features.parking", minGarages),
+					numericRangeCond("property_details.features.no_of_garage", minGarages)
 				]
 			});
 		}
 
 		// ---------- Balcony ----------
-		if (balcony !== undefined) {
-			query["property_details.outdoor.balcony"] = balcony === "true";
+		if (balcony !== undefined && balcony !== "" && !isNaN(Number(balcony)) ? Number(balcony) > 0 : balcony === "true") {
+			andConditions.push({
+				$or: [
+					{ "property_details.outdoor.balcony": true },
+					{ "property_details.outdoor.features": { $regex: /balcony/i } },
+					{ "property_details.amenities_features": { $regex: /balcony/i } }
+				]
+			});
 		}
 
 		// ---------- Pets Allowed ----------
@@ -121,28 +173,35 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		}
 
 		// --------- Size Filter ---------
-		if (start_size || end_size) {
+		if ((start_size && Number(start_size) > 0) || (end_size && Number(end_size) > 0)) {
 			const min = Number(start_size) || 0;
-			const max = Number(end_size) || Number.MAX_SAFE_INTEGER;
+			const max = end_size && Number(end_size) > 0 ? Number(end_size) : Number.MAX_SAFE_INTEGER;
 
 			andConditions.push({
 				$or: [
-					{ "property_details.features.land_size": { $gte: min, $lte: max } },
-					{ "property_details.features.floor_area": { $gte: min, $lte: max } }
+					numericRangeCond("property_details.features.land_size", min, max),
+					numericRangeCond("property_details.features.floor_area", min, max)
 				]
 			});
 		}
 
-		// ---------- Amenities (OR Matching) ----------
+		// ---------- Amenities / Feature Matching ----------
 		if (amenities) {
-			const amenityArray =
+			const amenityArray = (
 				typeof amenities === "string"
-					? amenities.split(",").map((a) => a.trim().toLowerCase())
-					: (Array.isArray(amenities) ? amenities : []).map((a: any) => String(a));
+					? amenities.split(",")
+					: Array.isArray(amenities)
+						? amenities
+						: []
+			)
+				.map((a: any) => String(a).trim())
+				.filter(Boolean);
 
-			query["property_details.amenities_features"] = {
-				$in: (amenityArray as any[]).map((a: any) => new RegExp(escapeRegex(a), "i"))
-			};
+			if (amenityArray.length > 0) {
+				andConditions.push({
+					$or: buildAmenityMatchConditions(amenityArray, escapeRegex)
+				});
+			}
 		}
 
 		// ---------- Outdoor Features (array match) ----------
@@ -162,7 +221,34 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 				andConditions.push({
 					$or: [
 						{ "property_details.outdoor.features": { $regex: reg } },
+						{ "property_details.outdoor.outdoor_entering_area": { $regex: reg } },
 						{ "property_details.outdoor.outdoor_entertaining": { $regex: reg } },
+						{ "property_details.amenities_features": { $regex: reg } }
+					]
+				});
+			}
+		}
+
+		// ---------- Accessibility Features ----------
+		if (disability_friendly === "true") {
+			query["property_details.accessibility.is_disability_friendly"] = true;
+		}
+		if (accessibility) {
+			const accList = (
+				typeof accessibility === "string"
+					? accessibility.split(",")
+					: Array.isArray(accessibility)
+						? accessibility
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			for (const feat of accList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: [
+						{ "property_details.accessibility.features": { $regex: reg } },
 						{ "property_details.amenities_features": { $regex: reg } }
 					]
 				});
@@ -208,6 +294,7 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 			const safe = escapeRegex(term);
 			return {
 				$or: [
+					{ "property_details.basic.listing_headline": { $regex: safe, $options: "i" } },
 					{ "property_details.basic.property_name": { $regex: safe, $options: "i" } },
 					{ "property_details.basic.full_address": { $regex: safe, $options: "i" } },
 					{ "property_details.basic.suburb": { $regex: safe, $options: "i" } },
@@ -238,24 +325,18 @@ export const exploerPropertyList = async (req: Request, res: Response): Promise<
 		// ===============================
 		// 2. PRICE FILTERING
 		// ===============================
-		if (start_price || end_price) {
+		if ((start_price && Number(start_price) > 0) || (end_price && Number(end_price) > 0)) {
 			const min = Number(start_price) || 0;
-			const max = Number(end_price) || Number.MAX_SAFE_INTEGER;
+			const max = end_price && Number(end_price) > 0 ? Number(end_price) : Number.MAX_SAFE_INTEGER;
 
 			andConditions.push({
 				$or: [
-					{
-						"property_details.rent_details.weekly_rent_price": {
-							$gte: min,
-							$lte: max
-						}
-					},
-					{
-						"property_details.rent_details.monthly_rent_price": {
-							$gte: min * 4,
-							$lte: max * 4
-						}
-					}
+					numericRangeCond("property_details.rent_details.weekly_rent_price", min, max),
+					numericRangeCond(
+						"property_details.rent_details.monthly_rent_price",
+						min * 4,
+						max < Number.MAX_SAFE_INTEGER ? max * 4 : Number.MAX_SAFE_INTEGER
+					)
 				]
 			});
 		}
@@ -413,6 +494,10 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 			sort_by_price,
 			property_type,
 			pets_allowed,
+			outdoor_features,
+			interior_features,
+			accessibility,
+			disability_friendly,
 			lat,
 			lng
 		} = req.query;
@@ -445,32 +530,35 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 		}
 
 		// ---------- Bedrooms Filter ----------
-		if (bedrooms) {
-			query["property_details.features.no_of_bedrooms"] = {
-				$gte: Number(bedrooms)
-			};
+		if (bedrooms && !isNaN(Number(bedrooms)) && Number(bedrooms) > 0) {
+			andConditions.push(numericRangeCond("property_details.features.no_of_bedrooms", Number(bedrooms)));
 		}
 
 		// ---------- Bathrooms Filter ----------
-		if (bathrooms) {
-			query["property_details.features.no_of_bathrooms"] = {
-				$gte: Number(bathrooms)
-			};
+		if (bathrooms && !isNaN(Number(bathrooms)) && Number(bathrooms) > 0) {
+			andConditions.push(numericRangeCond("property_details.features.no_of_bathrooms", Number(bathrooms)));
 		}
 
 		// ---------- Garages ----------
-		if (garages) {
+		if (garages && !isNaN(Number(garages)) && Number(garages) > 0) {
+			const minGarages = Number(garages);
 			andConditions.push({
 				$or: [
-					{ "property_details.features.parking": { $gte: Number(garages) } },
-					{ "property_details.features.no_of_garage": { $gte: Number(garages) } }
+					numericRangeCond("property_details.features.parking", minGarages),
+					numericRangeCond("property_details.features.no_of_garage", minGarages)
 				]
 			});
 		}
 
 		// ---------- Balcony ----------
-		if (balcony !== undefined) {
-			query["property_details.outdoor.balcony"] = balcony === "true";
+		if (balcony !== undefined && balcony !== "" && !isNaN(Number(balcony)) ? Number(balcony) > 0 : balcony === "true") {
+			andConditions.push({
+				$or: [
+					{ "property_details.outdoor.balcony": true },
+					{ "property_details.outdoor.features": { $regex: /balcony/i } },
+					{ "property_details.amenities_features": { $regex: /balcony/i } }
+				]
+			});
 		}
 
 		// ---------- Pets Allowed ----------
@@ -479,40 +567,131 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 		}
 
 		// --------- Size Filter ---------
-		if (start_size || end_size) {
+		if ((start_size && Number(start_size) > 0) || (end_size && Number(end_size) > 0)) {
 			const min = Number(start_size) || 0;
-			const max = Number(end_size) || Number.MAX_SAFE_INTEGER;
+			const max = end_size && Number(end_size) > 0 ? Number(end_size) : Number.MAX_SAFE_INTEGER;
 
 			andConditions.push({
 				$or: [
-					{ "property_details.features.land_size": { $gte: min, $lte: max } },
-					{ "property_details.features.floor_area": { $gte: min, $lte: max } }
+					numericRangeCond("property_details.features.land_size", min, max),
+					numericRangeCond("property_details.features.floor_area", min, max)
 				]
 			});
 		}
 
 		// ---------- Amenities (OR Matching) ----------
 		if (amenities) {
-			const amenityArray =
+			const amenityArray = (
 				typeof amenities === "string"
-					? amenities.split(",").map((a) => a.trim().toLowerCase())
-					: (Array.isArray(amenities) ? amenities : []).map((a: any) => String(a));
+					? amenities.split(",")
+					: Array.isArray(amenities)
+						? amenities
+						: []
+			)
+				.map((a: any) => String(a).trim())
+				.filter(Boolean);
 
-			query["property_details.amenities_features"] = {
-				$in: (amenityArray as any[]).map((a: any) => new RegExp(escapeRegex(a), "i"))
-			};
+			if (amenityArray.length > 0) {
+				andConditions.push({
+					$or: buildAmenityMatchConditions(amenityArray, escapeRegex)
+				});
+			}
+		}
+
+		// ---------- Outdoor Features ----------
+		if (outdoor_features) {
+			const outList = (
+				typeof outdoor_features === "string"
+					? outdoor_features.split(",")
+					: Array.isArray(outdoor_features)
+						? outdoor_features
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			for (const feat of outList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: [
+						{ "property_details.outdoor.features": { $regex: reg } },
+						{ "property_details.outdoor.outdoor_entering_area": { $regex: reg } },
+						{ "property_details.outdoor.outdoor_entertaining": { $regex: reg } },
+						{ "property_details.amenities_features": { $regex: reg } }
+					]
+				});
+			}
+		}
+
+		// ---------- Interior Features ----------
+		if (interior_features) {
+			const intList = (
+				typeof interior_features === "string"
+					? interior_features.split(",")
+					: Array.isArray(interior_features)
+						? interior_features
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			const interiorFields = [
+				"property_details.interior.living_spaces",
+				"property_details.interior.climate_and_comfort",
+				"property_details.interior.kitchen_features",
+				"property_details.interior.bedroom_features",
+				"property_details.interior.bathroom_features",
+				"property_details.interior.laundry",
+				"property_details.interior.storage",
+				"property_details.interior.security_and_access",
+				"property_details.interior.finishes_and_extras",
+				"property_details.interior.tech_and_connectivity",
+				"property_details.amenities_features"
+			];
+
+			for (const feat of intList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: interiorFields.map((field) => ({ [field]: { $regex: reg } }))
+				});
+			}
+		}
+
+		// ---------- Accessibility Features ----------
+		if (disability_friendly === "true") {
+			query["property_details.accessibility.is_disability_friendly"] = true;
+		}
+		if (accessibility) {
+			const accList = (
+				typeof accessibility === "string"
+					? accessibility.split(",")
+					: Array.isArray(accessibility)
+						? accessibility
+						: []
+			)
+				.map((s: any) => String(s).trim())
+				.filter(Boolean);
+
+			for (const feat of accList) {
+				const reg = new RegExp(escapeRegex(feat), "i");
+				andConditions.push({
+					$or: [
+						{ "property_details.accessibility.features": { $regex: reg } },
+						{ "property_details.amenities_features": { $regex: reg } }
+					]
+				});
+			}
 		}
 
 		// ---------- Search Fields ----------
 		const buildSearchQuery = (term: string) => ({
 			$or: [
-				{ "property_details.basic.property_name": { $regex: escapeRegex(term), $options: "i" } }
-				// { "property_details.basic.full_address": { $regex: term, $options: "i" } },
-				// { "property_details.basic.suburb": { $regex: term, $options: "i" } },
-				// { "property_details.basic.state": { $regex: term, $options: "i" } },
-				// { "property_details.basic.country": { $regex: term, $options: "i" } },
-				// { "property_details.additional_information.description": { $regex: term, $options: "i" } },
-				// { property_id: { $regex: term, $options: "i" } }
+				{ "property_details.basic.listing_headline": { $regex: escapeRegex(term), $options: "i" } },
+				{ "property_details.basic.property_name": { $regex: escapeRegex(term), $options: "i" } },
+				{ "property_details.basic.full_address": { $regex: escapeRegex(term), $options: "i" } },
+				{ "property_details.basic.subrup": { $regex: escapeRegex(term), $options: "i" } },
+				{ "property_details.basic.state": { $regex: escapeRegex(term), $options: "i" } },
+				{ "property_details.basic.pincode": { $regex: escapeRegex(term), $options: "i" } }
 			]
 		});
 
@@ -534,24 +713,18 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 		// ===============================
 		// 2. PRICE FILTERING
 		// ===============================
-		if (start_price || end_price) {
+		if ((start_price && Number(start_price) > 0) || (end_price && Number(end_price) > 0)) {
 			const min = Number(start_price) || 0;
-			const max = Number(end_price) || Number.MAX_SAFE_INTEGER;
+			const max = end_price && Number(end_price) > 0 ? Number(end_price) : Number.MAX_SAFE_INTEGER;
 
 			andConditions.push({
 				$or: [
-					{
-						"property_details.rent_details.weekly_rent_price": {
-							$gte: min,
-							$lte: max
-						}
-					},
-					{
-						"property_details.rent_details.monthly_rent_price": {
-							$gte: min * 4,
-							$lte: max * 4
-						}
-					}
+					numericRangeCond("property_details.rent_details.weekly_rent_price", min, max),
+					numericRangeCond(
+						"property_details.rent_details.monthly_rent_price",
+						min * 4,
+						max < Number.MAX_SAFE_INTEGER ? max * 4 : Number.MAX_SAFE_INTEGER
+					)
 				]
 			});
 		}
@@ -718,6 +891,7 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				basic,
 				rent_details,
 				features,
+				accessibility,
 				interior,
 				outdoor,
 				additional_information,
@@ -726,6 +900,7 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				documents
 			},
 			property_owner,
+			owner_authority_confirmed,
 			is_complete,
 			is_active
 		} = req.body;
@@ -739,22 +914,28 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 		]
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join(", ");
+		const pickOwnerField = (reqVal: any, userVal: any) => {
+			const trimmed = typeof reqVal === "string" ? reqVal.trim() : reqVal;
+			return trimmed ? trimmed : (userVal ?? null);
+		};
 		const propertyOwner = {
-			first_name: userFullDetails?.first_name ?? property_owner?.first_name ?? null,
-			middle_name: userFullDetails?.middle_name ?? property_owner?.middle_name ?? null,
-			last_name: userFullDetails?.last_name ?? property_owner?.last_name ?? null,
-			phone_number: userFullDetails?.phone_number ?? property_owner?.phone_number ?? null,
-			email: userFullDetails?.email ?? property_owner?.email ?? null,
-			full_address: userFullAddress || property_owner?.full_address || null,
-			_id: userFullDetails?._id ?? property_owner?._id
+			first_name: pickOwnerField(property_owner?.first_name, userFullDetails?.first_name),
+			middle_name: pickOwnerField(property_owner?.middle_name, userFullDetails?.middle_name),
+			last_name: pickOwnerField(property_owner?.last_name, userFullDetails?.last_name),
+			phone_number: pickOwnerField(property_owner?.phone_number, userFullDetails?.phone_number),
+			email: pickOwnerField(property_owner?.email, userFullDetails?.email),
+			full_address: pickOwnerField(property_owner?.full_address, userFullAddress || null),
+			_id: property_owner?._id ?? userFullDetails?._id
 		};
 		let savedProperty;
 		if (propertyId) {
 			const updateData: any = {};
 			if (property_owner !== undefined) updateData.property_owner = propertyOwner;
+			if (owner_authority_confirmed !== undefined) updateData.owner_authority_confirmed = Boolean(owner_authority_confirmed);
 			if (basic !== undefined) updateData["property_details.basic"] = basic;
 			if (rent_details !== undefined) updateData["property_details.rent_details"] = rent_details;
 			if (features !== undefined) updateData["property_details.features"] = features;
+			if (accessibility !== undefined) updateData["property_details.accessibility"] = accessibility;
 			if (interior !== undefined) updateData["property_details.interior"] = interior;
 			if (outdoor !== undefined) updateData["property_details.outdoor"] = outdoor;
 			if (amenities_features !== undefined)
@@ -815,12 +996,14 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 					basic: basic || {},
 					rent_details: rent_details || {},
 					features: features || {},
+					accessibility: accessibility || {},
 					interior: interior || {},
 					outdoor: outdoor || {},
 					additional_information: additional_information || {},
 					amenities_features: amenities_features || [],
 					nearby_amenities: nearby_amenities || []
 				},
+				owner_authority_confirmed: Boolean(owner_authority_confirmed),
 				is_complete: is_complete || false,
 				is_active: is_active !== undefined ? is_active : true,
 				created_by: userDetails?._id
@@ -1963,11 +2146,11 @@ export const propertyMasterList = async (req: Request, res: Response): Promise<a
 
 			for (let type of types) {
 				const trimmedType = type.trim();
-				const propertyList = await PropertMasterModel.find({ type: trimmedType }).lean();
+				const propertyList = await PropertMasterModel.find({ type: trimmedType }).sort({ createdAt: -1, _id: -1 }).lean();
 				result[trimmedType] = propertyList;
 			}
 		} else {
-			const allProperties = await PropertMasterModel.find().lean();
+			const allProperties = await PropertMasterModel.find().sort({ createdAt: -1, _id: -1 }).lean();
 
 			// Simple grouping by type without additional metadata
 			allProperties.forEach((property) => {
@@ -2162,7 +2345,8 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 
 		const {
 			property_details = {},
-			property_owner
+			property_owner,
+			owner_authority_confirmed
 		} = req.body;
 
 		const rawBasic = { ...(property_details?.basic || {}) };
@@ -2183,13 +2367,18 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join(", ");
 
+		const pickDraftOwnerField = (reqVal: any, userVal: any) => {
+			const trimmed = typeof reqVal === "string" ? reqVal.trim() : reqVal;
+			return trimmed ? trimmed : (userVal ?? null);
+		};
+
 		const propertyOwner = {
-			first_name: userFullDetails?.first_name ?? property_owner?.first_name ?? null,
-			middle_name: userFullDetails?.middle_name ?? property_owner?.middle_name ?? null,
-			last_name: userFullDetails?.last_name ?? property_owner?.last_name ?? null,
-			phone_number: userFullDetails?.phone_number ?? property_owner?.phone_number ?? null,
-			email: userFullDetails?.email ?? property_owner?.email ?? null,
-			full_address: userFullAddress || property_owner?.full_address || null
+			first_name: pickDraftOwnerField(property_owner?.first_name, userFullDetails?.first_name),
+			middle_name: pickDraftOwnerField(property_owner?.middle_name, userFullDetails?.middle_name),
+			last_name: pickDraftOwnerField(property_owner?.last_name, userFullDetails?.last_name),
+			phone_number: pickDraftOwnerField(property_owner?.phone_number, userFullDetails?.phone_number),
+			email: pickDraftOwnerField(property_owner?.email, userFullDetails?.email),
+			full_address: pickDraftOwnerField(property_owner?.full_address, userFullAddress || null)
 		};
 
 		if (propertyId && mongoose.Types.ObjectId.isValid(propertyId)) {
@@ -2209,9 +2398,11 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 				is_complete: false,
 				status: nextStatus
 			};
+			if (owner_authority_confirmed !== undefined) updateData.owner_authority_confirmed = Boolean(owner_authority_confirmed);
 			if (property_details.basic !== undefined) updateData["property_details.basic"] = rawBasic;
 			if (property_details.rent_details !== undefined) updateData["property_details.rent_details"] = property_details.rent_details;
 			if (property_details.features !== undefined) updateData["property_details.features"] = property_details.features;
+			if (property_details.accessibility !== undefined) updateData["property_details.accessibility"] = property_details.accessibility;
 			if (property_details.interior !== undefined) updateData["property_details.interior"] = property_details.interior;
 			if (property_details.outdoor !== undefined) updateData["property_details.outdoor"] = property_details.outdoor;
 			if (property_details.additional_information !== undefined) updateData["property_details.additional_information"] = property_details.additional_information;
@@ -2240,6 +2431,7 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 			property_id: shortId,
 			created_by: userFullDetails?._id || userDetails?._id,
 			property_owner: propertyOwner,
+			owner_authority_confirmed: Boolean(owner_authority_confirmed),
 			is_complete: false,
 			is_active: true,
 			status: "DRAFT",
@@ -2247,6 +2439,7 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 				basic: rawBasic,
 				rent_details: property_details.rent_details || {},
 				features: property_details.features || {},
+				accessibility: property_details.accessibility || {},
 				interior: property_details.interior || {},
 				outdoor: property_details.outdoor || {},
 				additional_information: property_details.additional_information || {},
@@ -2277,24 +2470,36 @@ export const adminPropertyList = async (req: Request, res: Response): Promise<an
 		const statusFilter = String(req.query.status || "ALL").toUpperCase();
 		const search = String(req.query.search || "").trim();
 
-		const query: any = {
-			status: { $ne: "DRAFT" }
-		};
+		const andConditions: any[] = [{ status: { $ne: "DRAFT" } }];
 
-		if (["SUBMITTED", "APPROVED", "REJECTED"].includes(statusFilter)) {
-			query.status = statusFilter;
+		if (statusFilter === "SUBMITTED") {
+			andConditions.push({
+				$or: [
+					{ status: "SUBMITTED" },
+					{ status: null },
+					{ status: { $exists: false } }
+				]
+			});
+		} else if (["APPROVED", "REJECTED"].includes(statusFilter)) {
+			andConditions.push({ status: statusFilter });
 		}
 
 		if (search) {
 			const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			query.$or = [
-				{ "property_details.basic.property_name": { $regex: escaped, $options: "i" } },
-				{ "property_details.basic.full_address": { $regex: escaped, $options: "i" } },
-				{ "property_details.basic.subrup": { $regex: escaped, $options: "i" } },
-				{ "property_owner.name": { $regex: escaped, $options: "i" } },
-				{ "property_owner.email": { $regex: escaped, $options: "i" } }
-			];
+			andConditions.push({
+				$or: [
+					{ "property_details.basic.listing_headline": { $regex: escaped, $options: "i" } },
+					{ "property_details.basic.property_name": { $regex: escaped, $options: "i" } },
+					{ "property_details.basic.full_address": { $regex: escaped, $options: "i" } },
+					{ "property_details.basic.subrup": { $regex: escaped, $options: "i" } },
+					{ "property_owner.first_name": { $regex: escaped, $options: "i" } },
+					{ "property_owner.last_name": { $regex: escaped, $options: "i" } },
+					{ "property_owner.email": { $regex: escaped, $options: "i" } }
+				]
+			});
 		}
+
+		const query: any = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
 		const skip = (page - 1) * limit;
 		const [data, total] = await Promise.all([

@@ -531,6 +531,7 @@ function scoreAccessibility(
 	const propertyFeatures: string[] = [];
 
 	if (propDetails) {
+		if (Array.isArray(propDetails.accessibility?.features)) propertyFeatures.push(...propDetails.accessibility.features);
 		if (Array.isArray(propDetails.amenities_features)) propertyFeatures.push(...propDetails.amenities_features);
 		if (Array.isArray(propDetails.nearby_amenities)) {
 			propDetails.nearby_amenities.forEach((item: any) => {
@@ -546,13 +547,17 @@ function scoreAccessibility(
 	}
 
 	const combinedText = propertyFeatures.map((f) => String(f).toLowerCase()).join(" ");
+	const hasAccessibilityBlock = Boolean(propDetails?.accessibility);
+	const isAccessibilityConfirmed = !hasAccessibilityBlock || Boolean(propDetails?.accessibility?.confirmation_method);
 
-	// Essential features are hard filters (score 0 if missing)
+	// Essential features are hard filters (score 0 if missing or unconfirmed)
 	for (const feat of essential) {
-		if (feat && !combinedText.includes(feat.toLowerCase().trim())) {
+		if (feat && (!combinedText.includes(feat.toLowerCase().trim()) || !isAccessibilityConfirmed)) {
 			return {
 				score: 0,
-				reason: `Missing essential accessibility feature: ${feat}`
+				reason: !isAccessibilityConfirmed
+					? `Accessibility feature not yet confirmed: ${feat}`
+					: `Missing essential accessibility feature: ${feat}`
 			};
 		}
 	}

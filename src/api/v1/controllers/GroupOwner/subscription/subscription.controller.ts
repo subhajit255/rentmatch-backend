@@ -45,13 +45,13 @@ export const listSubscription = async (req: Request, res: Response): Promise<any
 		const roleType = (roel_type.toUpperCase() == SUBSCRIPTION_ROLE_TYPE.landlord ? SUBSCRIPTION_ROLE_TYPE.landlord : SUBSCRIPTION_ROLE_TYPE.property_manager)
 		if (roleType) {
 			console.log("roleType", roleType);
-			const subscription = await subscriptionModel.find({ role_type: roleType, is_active: true }).lean();
+			const subscription = await subscriptionModel.find({ role_type: roleType, is_active: true }).sort({ createdAt: -1, _id: -1 }).lean();
 			return res.status(StatusCodes.OK).json({
 				message: MESSAGE.get.succ,
 				result: subscription
 			});
 		} else {
-			const subscription = await subscriptionModel.find();
+			const subscription = await subscriptionModel.find().sort({ createdAt: -1, _id: -1 });
 			return res.status(StatusCodes.OK).json({
 				message: MESSAGE.get.succ,
 				result: subscription
@@ -111,7 +111,7 @@ export const deleteSubscription = async (req: Request, res: Response): Promise<a
 
 export const allMemberlist = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const subscription = await memberSubscriptionModel.find();
+		const subscription = await memberSubscriptionModel.find().sort({ createdAt: -1, _id: -1 });
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
 			result: subscription

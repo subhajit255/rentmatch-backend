@@ -33,6 +33,31 @@ export interface IMemberSchema extends ICreated {
 	is_verified: boolean;
 	is_registered: boolean;
 	is_subscribe: boolean;
+	onboarding_completed?: boolean;
+	professional_verification?: {
+		status?: "NOT_SUBMITTED" | "SUBMITTED" | "APPROVED" | "REJECTED";
+		state_or_territory?: string | null;
+		professional_category?: string | null;
+		licence_number?: string | null;
+		legal_name_on_register?: string | null;
+		agency_trading_name_and_abn?: string | null;
+		consent_to_register_check?: boolean;
+		submitted_at?: Date | null;
+		reviewed_at?: Date | null;
+		rejection_reason?: string | null;
+		team_invites?: string[];
+		listing_feed_url?: string | null;
+		agentbox_feeds?: Array<{
+			office_name: string;
+			agent_id: string;
+			status: "Connected" | "Waiting for first feed" | "Needs attention";
+			last_file?: string | null;
+			live_listings?: number;
+			needs_attention?: number;
+			note?: string | null;
+			created_at?: Date;
+		}>;
+	};
 	devices_token: string | null;
 	profile_image: string | null;
 	date: SchemaDefinitionProperty<Date>;

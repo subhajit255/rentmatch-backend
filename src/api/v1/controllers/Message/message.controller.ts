@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import MessageModel from "../../../../model/models/service/chat/messag.model";
+import ChatUserPreferenceModel from "../../../../model/models/service/chat/chatUserPreference.model";
 import { StatusCodes } from "http-status-codes";
 import { MESSAGE } from "../../../../constants/message";
 import { get } from "axios";
@@ -101,6 +102,21 @@ export const sendMessage = async (req: Request, res: Response): Promise<any> => 
 
 		if (!receiver || !content) {
 			return res.status(400).json({ message: 'Receiver and content are required' });
+		}
+
+		const blockedPref = await ChatUserPreferenceModel.findOne({
+			is_blocked: true,
+			$or: [
+				{ user_id: sender, target_user_id: receiver },
+				{ user_id: receiver, target_user_id: sender }
+			]
+		}).lean();
+
+		if (blockedPref) {
+			return res.status(StatusCodes.FORBIDDEN).json({
+				success: false,
+				message: "Messaging is blocked between these users"
+			});
 		}
 		const message = new MessageModel({
 			sender,
@@ -210,11 +226,30 @@ export const getChatusersList = async (req: Request, res: Response): Promise<any
 			{ $sort: { lastMessageTime: -1 } }
 		]);
 
+		const [myPrefs, blockedMePrefs] = await Promise.all([
+			ChatUserPreferenceModel.find({ user_id: userObjectId }).lean(),
+			ChatUserPreferenceModel.find({ target_user_id: userObjectId, is_blocked: true }).select("user_id").lean()
+		]);
+
+		const myPrefMap = new Map(myPrefs.map((p: any) => [String(p.target_user_id), p]));
+		const blockedByOtherSet = new Set(blockedMePrefs.map((p: any) => String(p.user_id)));
+
+		const enrichedChatUsersList = chatUsersList.map((u: any) => {
+			const partnerId = String(u.userId);
+			const pref: any = myPrefMap.get(partnerId);
+			return {
+				...u,
+				is_muted: Boolean(pref?.is_muted),
+				is_blocked: Boolean(pref?.is_blocked),
+				blocked_by_other: blockedByOtherSet.has(partnerId)
+			};
+		});
+
 		// Return the response
 		return res.status(200).json({
 			success: true,
 			message: "Chat users retrieved successfully",
-			data: chatUsersList
+			data: enrichedChatUsersList
 		});
 
 	} catch (error) {

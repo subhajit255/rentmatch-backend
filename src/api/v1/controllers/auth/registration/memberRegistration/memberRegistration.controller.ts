@@ -88,36 +88,49 @@ export const memberRegistration = async (req: Request, res: Response): Promise<a
 		if (role === ROLES.property_manager || role === ROLES.admin) {
 			isSubscribe = true;
 		}
-		// Create member data
-		let member_id: string;
+		// Generate unique 6-digit member_id per role (R-XXXXXX, L-XXXXXX, RE-XXXXXX)
+		const generateUniquePrefixedId = async (prefix: string): Promise<string> => {
+			for (let attempts = 0; attempts < 30; attempts++) {
+				const sixDigits = Math.floor(100000 + Math.random() * 900000);
+				const candidate = `${prefix}${sixDigits}`;
+				const exists = await memberModel.findOne({ member_id: candidate }).select("_id").lean();
+				if (!exists) {
+					return candidate;
+				}
+			}
+			return `${prefix}${Date.now().toString().slice(-6)}`;
+		};
+
+		const memberPrefix =
+			role === ROLES.tenant
+				? "R-"
+				: role === ROLES.landlord
+					? "L-"
+					: role === ROLES.property_manager
+						? "RE-"
+						: "M-";
+
+		const member_id: string = await generateUniquePrefixedId(memberPrefix);
 		let finalUserName = user_name;
 
 		if (role === ROLES.tenant) {
-			// Generate unique renter ID formatted as RM-<unique_id> (e.g. RM-4812)
-			let uniqueRenterId = "";
+			// Keep unique anonymized renter username formatted as RM-<4 digits> (e.g. RM-4812)
+			let uniqueRenterUserName = "";
 			let isUnique = false;
 			let attempts = 0;
 			while (!isUnique && attempts < 25) {
 				const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-				uniqueRenterId = `RM-${randomSuffix}`;
-				const existingMember = await memberModel.findOne({
-					$or: [{ member_id: uniqueRenterId }, { user_name: uniqueRenterId }]
-				});
+				uniqueRenterUserName = `RM-${randomSuffix}`;
+				const existingMember = await memberModel.findOne({ user_name: uniqueRenterUserName }).select("_id").lean();
 				if (!existingMember) {
 					isUnique = true;
 				}
 				attempts++;
 			}
-			if (!isUnique) {
-				uniqueRenterId = `RM-${Date.now().toString().slice(-4)}`;
-			}
-			member_id = uniqueRenterId;
-			finalUserName = uniqueRenterId;
-		} else {
-			member_id = await service.common.generateId(memberModel, "M", "member_id", 6);
+			finalUserName = isUnique ? uniqueRenterUserName : `RM-${Date.now().toString().slice(-4)}`;
 		}
 
-		const memberData = {
+		const memberData: any = {
 			member_id,
 			role,
 			first_name,
@@ -139,7 +152,26 @@ export const memberRegistration = async (req: Request, res: Response): Promise<a
 			date_of_birth,
 			is_registered: true,
 			is_subscribe: is_subscribe,
-			company_details: companyDetails
+			onboarding_completed: role !== ROLES.property_manager,
+			company_details: companyDetails,
+			...(role === ROLES.property_manager
+				? {
+						professional_verification: {
+							status: "NOT_SUBMITTED",
+							state_or_territory: state || "New South Wales",
+							professional_category: "Property manager",
+							licence_number: company_details?.company_number || null,
+							legal_name_on_register: `${first_name || ""} ${last_name || ""}`.trim() || null,
+							agency_trading_name_and_abn: company_details?.company_name || null,
+							consent_to_register_check: false,
+							submitted_at: null,
+							reviewed_at: null,
+							rejection_reason: null,
+							team_invites: [],
+							listing_feed_url: null
+						}
+					}
+				: {})
 		};
 		// console.log("memberData", memberData);
 		// new: true: Returns the updated document instead of the original document.
