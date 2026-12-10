@@ -881,6 +881,53 @@ export const listExploerProperty = async (req: Request, res: Response): Promise<
 
 // ***********************************************************************************************************
 
+const resolvePropertyOwner = (reqOwner: any, userFullDetails: any) => {
+	const ownerFields = [
+		reqOwner?.first_name,
+		reqOwner?.middle_name,
+		reqOwner?.last_name,
+		reqOwner?.phone_number,
+		reqOwner?.email,
+		reqOwner?.full_address
+	];
+	const hasCustomOwner = ownerFields.some(
+		(val) => (typeof val === "string" ? val.trim().length > 0 : Boolean(val))
+	);
+
+	if (hasCustomOwner) {
+		return {
+			first_name: typeof reqOwner?.first_name === "string" ? reqOwner.first_name.trim() || null : (reqOwner?.first_name ?? null),
+			middle_name: typeof reqOwner?.middle_name === "string" ? reqOwner.middle_name.trim() || null : (reqOwner?.middle_name ?? null),
+			last_name: typeof reqOwner?.last_name === "string" ? reqOwner.last_name.trim() || null : (reqOwner?.last_name ?? null),
+			phone_number: typeof reqOwner?.phone_number === "string" ? reqOwner.phone_number.trim() || null : (reqOwner?.phone_number ?? null),
+			email: typeof reqOwner?.email === "string" ? reqOwner.email.trim() || null : (reqOwner?.email ?? null),
+			full_address: typeof reqOwner?.full_address === "string" ? reqOwner.full_address.trim() || null : (reqOwner?.full_address ?? null),
+			...(reqOwner?._id ? { _id: reqOwner._id } : {})
+		};
+	}
+
+	const userFullAddress = [
+		userFullDetails?.address_line_1,
+		userFullDetails?.address_line_2,
+		userFullDetails?.city,
+		userFullDetails?.state,
+		userFullDetails?.zip,
+		userFullDetails?.country
+	]
+		.filter((part): part is string => Boolean(part?.trim()))
+		.join(", ");
+
+	return {
+		first_name: userFullDetails?.first_name ?? null,
+		middle_name: userFullDetails?.middle_name ?? null,
+		last_name: userFullDetails?.last_name ?? null,
+		phone_number: userFullDetails?.phone_number ?? null,
+		email: userFullDetails?.email ?? null,
+		full_address: userFullAddress || null,
+		...(userFullDetails?._id ? { _id: userFullDetails._id } : {})
+	};
+};
+
 export const addProperty = async (req: Request, res: Response): Promise<any> => {
 	const propertyId = req.body.property_object_id; // Support ID from params or body
 	try {
@@ -904,29 +951,7 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 			is_complete,
 			is_active
 		} = req.body;
-		const userFullAddress = [
-			userFullDetails?.address_line_1,
-			userFullDetails?.address_line_2,
-			userFullDetails?.city,
-			userFullDetails?.state,
-			userFullDetails?.zip,
-			userFullDetails?.country
-		]
-			.filter((part): part is string => Boolean(part?.trim()))
-			.join(", ");
-		const pickOwnerField = (reqVal: any, userVal: any) => {
-			const trimmed = typeof reqVal === "string" ? reqVal.trim() : reqVal;
-			return trimmed ? trimmed : (userVal ?? null);
-		};
-		const propertyOwner = {
-			first_name: pickOwnerField(property_owner?.first_name, userFullDetails?.first_name),
-			middle_name: pickOwnerField(property_owner?.middle_name, userFullDetails?.middle_name),
-			last_name: pickOwnerField(property_owner?.last_name, userFullDetails?.last_name),
-			phone_number: pickOwnerField(property_owner?.phone_number, userFullDetails?.phone_number),
-			email: pickOwnerField(property_owner?.email, userFullDetails?.email),
-			full_address: pickOwnerField(property_owner?.full_address, userFullAddress || null),
-			_id: property_owner?._id ?? userFullDetails?._id
-		};
+		const propertyOwner = resolvePropertyOwner(property_owner, userFullDetails);
 		let savedProperty;
 		if (propertyId) {
 			const updateData: any = {};
@@ -2356,30 +2381,7 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 		}
 		rawBasic.is_available_for_rent = false;
 
-		const userFullAddress = [
-			userFullDetails?.address_line_1,
-			userFullDetails?.address_line_2,
-			userFullDetails?.city,
-			userFullDetails?.state,
-			userFullDetails?.zip,
-			userFullDetails?.country
-		]
-			.filter((part): part is string => Boolean(part?.trim()))
-			.join(", ");
-
-		const pickDraftOwnerField = (reqVal: any, userVal: any) => {
-			const trimmed = typeof reqVal === "string" ? reqVal.trim() : reqVal;
-			return trimmed ? trimmed : (userVal ?? null);
-		};
-
-		const propertyOwner = {
-			first_name: pickDraftOwnerField(property_owner?.first_name, userFullDetails?.first_name),
-			middle_name: pickDraftOwnerField(property_owner?.middle_name, userFullDetails?.middle_name),
-			last_name: pickDraftOwnerField(property_owner?.last_name, userFullDetails?.last_name),
-			phone_number: pickDraftOwnerField(property_owner?.phone_number, userFullDetails?.phone_number),
-			email: pickDraftOwnerField(property_owner?.email, userFullDetails?.email),
-			full_address: pickDraftOwnerField(property_owner?.full_address, userFullAddress || null)
-		};
+		const propertyOwner = resolvePropertyOwner(property_owner, userFullDetails);
 
 		if (propertyId && mongoose.Types.ObjectId.isValid(propertyId)) {
 			const existing = await PropertyModel.findById(propertyId).lean();
