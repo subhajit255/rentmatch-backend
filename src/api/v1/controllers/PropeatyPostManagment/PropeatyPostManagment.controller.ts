@@ -83,7 +83,6 @@ export const addPost = async (req: Request, res: Response): Promise<any> => {
 		amenities,
 		status
 	} = req.body;
-
 	const userDetails = await findEmailToUserDetails(req.user.email, ROLES.tenant);
 	try {
 		const isDraft = String(status || "").toUpperCase() === "DRAFT";
@@ -203,10 +202,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 			andConditions.push({
 				$or: [
 					{
-						$and: [
-							{ start_price: { $lte: maxPrice } },
-							{ end_price: { $gte: minPrice } }
-						]
+						$and: [{ start_price: { $lte: maxPrice } }, { end_price: { $gte: minPrice } }]
 					},
 					{
 						$and: [
@@ -330,7 +326,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 							});
 						}
 						return [{ $match: { $or: orStages } }];
-				  })()
+					})()
 				: []),
 
 			// populate created_by
@@ -375,7 +371,7 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 							},
 							{ $project: { userPrefDocs: 0 } }
 						];
-				  })()
+					})()
 				: []),
 			...(search || suburb || postcode || rentalCityPreference
 				? (() => {
@@ -423,15 +419,12 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 							if (term) {
 								const reg = new RegExp(term, "i");
 								searchConditions.push({
-									$or: [
-										{ location: { $regex: reg } },
-										{ "created_by.zip": { $regex: reg } }
-									]
+									$or: [{ location: { $regex: reg } }, { "created_by.zip": { $regex: reg } }]
 								});
 							}
 						}
 						return searchConditions.length > 0 ? [{ $match: { $and: searchConditions } }] : [];
-				  })()
+					})()
 				: []),
 			{
 				$addFields: {
@@ -519,8 +512,12 @@ export const postDetails = async (req: Request, res: Response): Promise<any> => 
 	if (fetchPropertyPost) {
 		// "request sent" is per landlord: only count requests made by the current user
 		const me = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
-		const isTenantOwner = me?._id && String((fetchPropertyPost.created_by as any)?._id || fetchPropertyPost.created_by) === String(me._id);
-		const myRequests = me?._id ? await findRequestPropertyPost(fetchPropertyPost?._id?.toString(), String(me._id)) : [];
+		const isTenantOwner =
+			me?._id &&
+			String((fetchPropertyPost.created_by as any)?._id || fetchPropertyPost.created_by) === String(me._id);
+		const myRequests = me?._id
+			? await findRequestPropertyPost(fetchPropertyPost?._id?.toString(), String(me._id))
+			: [];
 		const approvedReq = myRequests.find((r: any) => r.status === PROPERTY_POST_STATUS.approved);
 		const pendingReq = myRequests.find((r: any) => r.status === PROPERTY_POST_STATUS.pending);
 		const activeReq = approvedReq || pendingReq || myRequests[0];
@@ -532,7 +529,9 @@ export const postDetails = async (req: Request, res: Response): Promise<any> => 
 			invitation_status: invitationStatus,
 			request_post_id: activeReq?._id || null,
 			is_send_request: Boolean(approvedReq || pendingReq),
-			created_by: canViewIdentity ? fetchPropertyPost.created_by : redactTenantIdentity(fetchPropertyPost.created_by)
+			created_by: canViewIdentity
+				? fetchPropertyPost.created_by
+				: redactTenantIdentity(fetchPropertyPost.created_by)
 		};
 	}
 
@@ -676,7 +675,11 @@ export const postIsActive = async (req: Request, res: Response): Promise<any> =>
 		return res.status(StatusCodes.NOT_FOUND).json({ message: MESSAGE.custom("Post not found!") });
 	}
 	const is_active = propertyPost.is_active === true ? false : true;
-	const updatedPropertyPost = await PropatyPostModel.findByIdAndUpdate(propertyPost._id, { is_active }, { new: true, lean: true });
+	const updatedPropertyPost = await PropatyPostModel.findByIdAndUpdate(
+		propertyPost._id,
+		{ is_active },
+		{ new: true, lean: true }
+	);
 	return res.status(StatusCodes.OK).json({
 		message: MESSAGE.get.succ,
 		result: updatedPropertyPost
@@ -705,9 +708,10 @@ export const sendpostRequest = async (req: Request, res: Response): Promise<any>
 
 	if (existing) {
 		return res.status(StatusCodes.OK).json({
-			message: existing.status === PROPERTY_POST_STATUS.approved
-				? "You are already connected with this tenant"
-				: "Invitation already sent to this tenant",
+			message:
+				existing.status === PROPERTY_POST_STATUS.approved
+					? "You are already connected with this tenant"
+					: "Invitation already sent to this tenant",
 			already_sent: true,
 			result: existing
 		});
@@ -796,9 +800,15 @@ export const tenantInvitations = async (req: Request, res: Response): Promise<an
 		property_post_object_id: { $in: postIds },
 		is_active: true
 	})
-		.populate("requested_by", "first_name last_name email phone_number phone_extension role company_details avatar user_name")
+		.populate(
+			"requested_by",
+			"first_name last_name email phone_number phone_extension role company_details avatar user_name"
+		)
 		.populate("properties.property_object_id")
-		.populate("property_post_object_id", "subject location start_price end_price rentalCityPreference rentalStatePreference")
+		.populate(
+			"property_post_object_id",
+			"subject location start_price end_price rentalCityPreference rentalStatePreference"
+		)
 		.sort({ _id: -1 })
 		.lean();
 
@@ -1158,7 +1168,9 @@ export const savePostList = async (req: Request, res: Response): Promise<any> =>
 					is_send_request: Boolean(
 						myReq && (invitationStatus === PROPERTY_POST_STATUS.pending || isApproved)
 					),
-					created_by: isApproved ? item.post_data?.created_by : redactTenantIdentity(item.post_data?.created_by)
+					created_by: isApproved
+						? item.post_data?.created_by
+						: redactTenantIdentity(item.post_data?.created_by)
 				};
 
 				return {
