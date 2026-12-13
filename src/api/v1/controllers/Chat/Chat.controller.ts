@@ -184,6 +184,64 @@ export const getChatPreferences = async (req: Request, res: Response): Promise<a
 	}
 };
 
+export const getBlockedUsersList = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const currentUser = req.user?.email ? await getDetailsByEmail(req.user.email) : null;
+		if (!currentUser?._id) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				status: false,
+				message: "Unauthorized"
+			});
+		}
+
+		const blockedDocs = await ChatUserPreferenceModel.find({
+			user_id: currentUser._id,
+			is_blocked: true
+		})
+			.populate("target_user_id", "first_name middle_name last_name email role profile_image user_name")
+			.sort({ blocked_at: -1, updatedAt: -1 })
+			.lean();
+
+		const users = blockedDocs
+			.filter((doc: any) => doc.target_user_id)
+			.map((doc: any) => {
+				const u = doc.target_user_id;
+				const fullName =
+					[u.first_name, u.middle_name, u.last_name].filter(Boolean).join(" ").trim() ||
+					u.user_name ||
+					u.email ||
+					"User";
+				return {
+					_id: u._id,
+					first_name: u.first_name || "",
+					middle_name: u.middle_name || "",
+					last_name: u.last_name || "",
+					full_name: fullName,
+					email: u.email || "",
+					role: u.role || "",
+					profile_image: u.profile_image || "",
+					blocked_at: doc.blocked_at || doc.updatedAt || null
+				};
+			});
+
+		return res.status(StatusCodes.OK).json({
+			status: true,
+			message: MESSAGE.get.succ,
+			result: {
+				count: users.length,
+				users
+			}
+		});
+	} catch (error) {
+		console.error("Error fetching blocked users:", error);
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			status: false,
+			message: "Failed to fetch blocked users",
+			error
+		});
+	}
+};
+
 export const submitUserReport = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const { reported_user_id, reason, details = "" } = req.body;
