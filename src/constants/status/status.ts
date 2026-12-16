@@ -10,7 +10,8 @@ export const STATUS = {
 	pending: "PENDING",
 	active: "ACTIVE",
 	inactive: "INACTIVE",
-	cancelled: "CANCELLED"
+	cancelled: "CANCELLED",
+	closed: "CLOSED"
 };
 
 export const PROPERTY_STATUS = {

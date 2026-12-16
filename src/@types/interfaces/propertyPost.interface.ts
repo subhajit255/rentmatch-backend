@@ -41,6 +41,8 @@ export interface IPropertyPostSchema extends ICreated {
 	status: string;
 	created_by: string | null;
 	created_date: Date | null;
+	last_activity_at?: Date | null;
+	closed_at?: Date | null;
 	is_active?: boolean;
 }
 

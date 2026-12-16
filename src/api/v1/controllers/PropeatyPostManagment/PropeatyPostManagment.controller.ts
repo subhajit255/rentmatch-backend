@@ -12,7 +12,7 @@ import {
 	paginateQuery
 } from "../../../../services/common/paginate.service";
 import mongoose from "mongoose";
-import { PROPERTY_POST_STATUS } from "../../../../constants/status/status";
+import { PROPERTY_POST_STATUS, STATUS } from "../../../../constants/status/status";
 import { findRequestPropertyPost, normalizeAmenities } from "../../../../utils/helper";
 import { log } from "node:console";
 import { get } from "axios";
@@ -33,6 +33,41 @@ const redactTenantIdentity = (createdBy: any) => {
 		zip: createdBy.zip,
 		gender: createdBy.gender
 	};
+};
+
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+const autoCloseInactivePosts = async (ownerId?: any): Promise<void> => {
+	const oneWeekAgo = new Date(Date.now() - ONE_WEEK_MS);
+	const candidateFilter: Record<string, any> = {
+		status: STATUS.active,
+		created_date: { $lte: oneWeekAgo },
+		$or: [
+			{ last_activity_at: { $lte: oneWeekAgo } },
+			{ last_activity_at: { $exists: false }, updatedAt: { $lte: oneWeekAgo } },
+			{ last_activity_at: null, updatedAt: { $lte: oneWeekAgo } }
+		]
+	};
+	if (ownerId) {
+		candidateFilter.created_by = ownerId;
+	}
+
+	const candidates = await PropatyPostModel.find(candidateFilter).select("_id").lean();
+	if (!candidates.length) return;
+
+	const candidateIds = candidates.map((doc: any) => doc._id);
+	const activePostIds = await RequestPropertyPostModel.distinct("property_post_object_id", {
+		property_post_object_id: { $in: candidateIds }
+	});
+	const activeSet = new Set(activePostIds.map((id: any) => String(id)));
+	const inactiveIds = candidateIds.filter((id: any) => !activeSet.has(String(id)));
+
+	if (inactiveIds.length > 0) {
+		await PropatyPostModel.updateMany(
+			{ _id: { $in: inactiveIds } },
+			{ $set: { status: STATUS.closed, is_active: false, closed_at: new Date() } }
+		);
+	}
 };
 
 const ownedPostFilter = async (req: Request): Promise<Record<string, unknown> | null> => {
@@ -128,8 +163,10 @@ export const addPost = async (req: Request, res: Response): Promise<any> => {
 			accessibility_needs: accessibility_needs || {},
 			share_accessibility_consent: Boolean(share_accessibility_consent),
 			privacy_consent: Boolean(privacy_consent),
-			status: isDraft ? "DRAFT" : "ACTIVE",
+			status: isDraft ? "DRAFT" : STATUS.active,
 			is_active: !isDraft,
+			last_activity_at: new Date(),
+			closed_at: null,
 			created_by: userDetails?._id
 		};
 
@@ -152,13 +189,20 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 	console.log("🔍 Incoming req.user.email:", req.user?.email);
 	const userDetails = req.user?.email ? await getDetailsByEmail(req.user.email) : "";
 
+	// Auto-close posts older than 1 week with no activity before fetching
+	await autoCloseInactivePosts(
+		userDetails && typeof userDetails === "object" && userDetails.role === ROLES.tenant
+			? userDetails._id
+			: undefined
+	);
+
 	let query: any = {};
 	let userId = {};
 	if (userDetails && userDetails.role === ROLES.tenant) {
 		query = { created_by: userDetails?._id };
 		userId = userDetails?._id;
 	} else {
-		query = { is_active: true, status: { $ne: "DRAFT" } };
+		query = { is_active: true, status: { $nin: ["DRAFT", STATUS.closed] } };
 	}
 	console.log("userId", userId);
 
@@ -184,14 +228,28 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 			type,
 			suburb,
 			postcode,
-			accessibility
+			accessibility,
+			status: statusFilter
 		} = req.query;
 
 		const andConditions: any[] = [];
 		if (userDetails && userDetails.role === ROLES.tenant) {
 			andConditions.push({ created_by: userDetails?._id });
+			if (statusFilter) {
+				const normalizedStatus = String(statusFilter).trim().toUpperCase();
+				if (normalizedStatus === "PAUSED" || normalizedStatus === STATUS.inactive) {
+					andConditions.push({
+						is_active: false,
+						status: { $nin: [STATUS.closed, "DRAFT"] }
+					});
+				} else if (normalizedStatus === STATUS.active) {
+					andConditions.push({ status: STATUS.active, is_active: true });
+				} else {
+					andConditions.push({ status: normalizedStatus });
+				}
+			}
 		} else {
-			andConditions.push({ is_active: true });
+			andConditions.push({ is_active: true, status: { $nin: ["DRAFT", STATUS.closed] } });
 		}
 
 		// PRICE RANGE OVERLAP
@@ -483,12 +541,38 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 			});
 		}
 
+		let counts: { active: number; paused: number; closed: number } | undefined;
+		if (isTenantUser && userDetails?._id) {
+			const [activeCount, pausedCount, closedCount] = await Promise.all([
+				PropatyPostModel.countDocuments({
+					created_by: userDetails._id,
+					status: STATUS.active,
+					is_active: true
+				}),
+				PropatyPostModel.countDocuments({
+					created_by: userDetails._id,
+					is_active: false,
+					status: { $nin: [STATUS.closed, "DRAFT"] }
+				}),
+				PropatyPostModel.countDocuments({
+					created_by: userDetails._id,
+					status: STATUS.closed
+				})
+			]);
+			counts = {
+				active: activeCount,
+				paused: pausedCount,
+				closed: closedCount
+			};
+		}
+
 		// ============ 5. RETURN RESPONSE ============
 		return res.status(StatusCodes.OK).json({
 			success: true,
 			message: "Property listings fetched successfully",
 			result: enrichedPosts,
-			pagination: paginatedData.pagination
+			pagination: paginatedData.pagination,
+			...(counts ? { counts } : {})
 		});
 	} catch (error) {
 		console.error(" Error in postListfilter:", error);
@@ -631,11 +715,15 @@ export const postUpdate = async (req: Request, res: Response): Promise<any> => {
 		requires_disability_friendly_home: Boolean(requires_disability_friendly_home),
 		accessibility_needs: accessibility_needs || {},
 		share_accessibility_consent: Boolean(share_accessibility_consent),
-		privacy_consent: Boolean(privacy_consent)
+		privacy_consent: Boolean(privacy_consent),
+		last_activity_at: new Date()
 	};
 	if (status !== undefined) {
-		isUpdatePostInstanse.status = isDraft ? "DRAFT" : "ACTIVE";
+		isUpdatePostInstanse.status = isDraft ? "DRAFT" : STATUS.active;
 		isUpdatePostInstanse.is_active = !isDraft;
+		if (!isDraft) {
+			isUpdatePostInstanse.closed_at = null;
+		}
 	}
 	const filter = await ownedPostFilter(req);
 	if (!filter) {
@@ -674,10 +762,19 @@ export const postIsActive = async (req: Request, res: Response): Promise<any> =>
 	if (!propertyPost) {
 		return res.status(StatusCodes.NOT_FOUND).json({ message: MESSAGE.custom("Post not found!") });
 	}
+	if (propertyPost.status === STATUS.closed) {
+		return res.status(StatusCodes.BAD_REQUEST).json({
+			message: MESSAGE.custom("Closed posts cannot be reactivated")
+		});
+	}
 	const is_active = propertyPost.is_active === true ? false : true;
 	const updatedPropertyPost = await PropatyPostModel.findByIdAndUpdate(
 		propertyPost._id,
-		{ is_active },
+		{
+			is_active,
+			status: is_active ? STATUS.active : STATUS.inactive,
+			last_activity_at: new Date()
+		},
 		{ new: true, lean: true }
 	);
 	return res.status(StatusCodes.OK).json({
@@ -726,6 +823,10 @@ export const sendpostRequest = async (req: Request, res: Response): Promise<any>
 		status: PROPERTY_POST_STATUS.pending
 	});
 
+	await PropatyPostModel.findByIdAndUpdate(fetchPropertyPost._id, {
+		$set: { last_activity_at: new Date() }
+	});
+
 	return res.status(StatusCodes.OK).json({
 		message: MESSAGE.get.succ,
 		result: isRequestProperty || {}
@@ -769,6 +870,12 @@ export const acceptRejectPostRequest = async (req: Request, res: Response): Prom
 	)
 		.lean()
 		.exec();
+
+	if (isRequestPropertyPost?.property_post_object_id) {
+		await PropatyPostModel.findByIdAndUpdate(isRequestPropertyPost.property_post_object_id, {
+			$set: { last_activity_at: new Date() }
+		});
+	}
 
 	return res.status(StatusCodes.OK).json({
 		message: isRequestPropertyPost == null ? MESSAGE.get.empty : MESSAGE.get.succ,

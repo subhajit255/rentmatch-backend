@@ -133,9 +133,17 @@ const propertysPostSchema: Schema<IPropertyPost> = new Schema<IPropertyPost>(
 			...SCHEMA_DEFINITION_PROPERTY.requiredDate,
 			default: Date.now
 		},
+		last_activity_at: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
+			default: Date.now
+		},
+		closed_at: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
+			default: null
+		},
 		status: {
 			...SCHEMA_DEFINITION_PROPERTY.requiredString,
-			enum: [STATUS.active, STATUS.inactive, STATUS.pending, STATUS.cancelled, "DRAFT"],
+			enum: [STATUS.active, STATUS.inactive, STATUS.pending, STATUS.cancelled, STATUS.closed, "DRAFT"],
 			default: STATUS.active
 		},
 		is_active: {
