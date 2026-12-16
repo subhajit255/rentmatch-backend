@@ -928,6 +928,112 @@ const resolvePropertyOwner = (reqOwner: any, userFullDetails: any) => {
 	};
 };
 
+const TOTAL_PROPERTY_STEPS = 7;
+
+const hasSectionSelection = (section: any): boolean => {
+	if (!section || typeof section !== "object") return false;
+	return Object.values(section).some((val) => {
+		if (Array.isArray(val)) return val.length > 0;
+		if (typeof val === "boolean") return val === true;
+		if (typeof val === "number") return !Number.isNaN(val) && val > 0;
+		if (typeof val === "string") return val.trim().length > 0;
+		if (val && typeof val === "object") return hasSectionSelection(val);
+		return false;
+	});
+};
+
+const normalizeStepArray = (steps: unknown): number[] => {
+	if (!Array.isArray(steps)) return [];
+	const valid = new Set<number>();
+	for (const s of steps) {
+		const num = Number(s);
+		if (Number.isInteger(num) && num >= 1 && num <= TOTAL_PROPERTY_STEPS) {
+			valid.add(num);
+		}
+	}
+	return Array.from(valid).sort((a, b) => a - b);
+};
+
+const resolvePropertyStepProgress = (
+	docLike: {
+		property_details?: any;
+		owner_authority_confirmed?: boolean;
+		is_complete?: boolean;
+	},
+	explicitCurrentStep?: unknown,
+	explicitCompletedSteps?: unknown
+): {
+	current_step: number;
+	completed_steps: number[];
+	total_steps: number;
+	completed_step_count: number;
+} => {
+	if (docLike?.is_complete) {
+		const allSteps = [1, 2, 3, 4, 5, 6, 7];
+		return {
+			current_step: TOTAL_PROPERTY_STEPS,
+			completed_steps: allSteps,
+			total_steps: TOTAL_PROPERTY_STEPS,
+			completed_step_count: allSteps.length
+		};
+	}
+
+	const details = docLike?.property_details || {};
+	const inferred: number[] = [];
+	if (details.basic?.listing_headline || details.basic?.property_name || details.basic?.full_address) {
+		inferred.push(1);
+	}
+	if (details.rent_details?.weekly_rent_price !== undefined && details.rent_details?.weekly_rent_price !== null) {
+		inferred.push(2);
+	}
+	if (details.features?.no_of_bedrooms !== undefined && details.features?.no_of_bedrooms !== null) {
+		inferred.push(3);
+	}
+	if (hasSectionSelection(details.interior)) {
+		inferred.push(4);
+	}
+	if (hasSectionSelection(details.outdoor)) {
+		inferred.push(5);
+	}
+	if (
+		details.additional_information?.description ||
+		details.additional_information?.pets ||
+		docLike?.owner_authority_confirmed
+	) {
+		inferred.push(6);
+	}
+	if (Array.isArray(details.documents?.images) && details.documents.images.length > 0) {
+		inferred.push(7);
+	}
+
+	const explicitSteps = normalizeStepArray(explicitCompletedSteps);
+	const completed_steps =
+		explicitCompletedSteps !== undefined
+			? Array.from(new Set([...explicitSteps, ...inferred])).sort((a, b) => a - b)
+			: inferred;
+
+	const parsedCurrent = Number(explicitCurrentStep);
+	let current_step: number;
+	if (
+		explicitCurrentStep !== undefined &&
+		Number.isInteger(parsedCurrent) &&
+		parsedCurrent >= 1 &&
+		parsedCurrent <= TOTAL_PROPERTY_STEPS
+	) {
+		current_step = parsedCurrent;
+	} else {
+		const firstIncomplete = [1, 2, 3, 4, 5, 6, 7].find((s) => !completed_steps.includes(s));
+		current_step = firstIncomplete ?? TOTAL_PROPERTY_STEPS;
+	}
+
+	return {
+		current_step,
+		completed_steps,
+		total_steps: TOTAL_PROPERTY_STEPS,
+		completed_step_count: completed_steps.length
+	};
+};
+
 export const addProperty = async (req: Request, res: Response): Promise<any> => {
 	const propertyId = req.body.property_object_id; // Support ID from params or body
 	try {
@@ -949,7 +1055,9 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 			property_owner,
 			owner_authority_confirmed,
 			is_complete,
-			is_active
+			is_active,
+			current_step,
+			completed_steps
 		} = req.body;
 		const propertyOwner = resolvePropertyOwner(property_owner, userFullDetails);
 		let savedProperty;
@@ -985,6 +1093,40 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				updateData.rejection_reason = null;
 			}
 
+			const existingForSteps = await PropertyModel.findById(propertyId).lean();
+			if (existingForSteps) {
+				const mergedDoc = {
+					property_details: {
+						...(existingForSteps.property_details || {}),
+						...(basic !== undefined ? { basic } : {}),
+						...(rent_details !== undefined ? { rent_details } : {}),
+						...(features !== undefined ? { features } : {}),
+						...(accessibility !== undefined ? { accessibility } : {}),
+						...(interior !== undefined ? { interior } : {}),
+						...(outdoor !== undefined ? { outdoor } : {}),
+						...(additional_information !== undefined ? { additional_information } : {}),
+						...(documents !== undefined
+							? {
+									documents: {
+										...(existingForSteps.property_details?.documents || {}),
+										...documents
+									}
+								}
+							: {})
+					},
+					owner_authority_confirmed:
+						owner_authority_confirmed !== undefined
+							? Boolean(owner_authority_confirmed)
+							: existingForSteps.owner_authority_confirmed,
+					is_complete: is_complete !== undefined ? Boolean(is_complete) : existingForSteps.is_complete
+				};
+				const stepProgress = resolvePropertyStepProgress(mergedDoc, current_step, completed_steps);
+				updateData.current_step = stepProgress.current_step;
+				updateData.completed_steps = stepProgress.completed_steps;
+				updateData.total_steps = stepProgress.total_steps;
+				updateData.completed_step_count = stepProgress.completed_step_count;
+			}
+
 			// If no update data provided, return error or early response
 			if (Object.keys(updateData).length === 0) {
 				return res.status(400).json({
@@ -1014,6 +1156,25 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 			// MongoDB automatically generates a unique property id with a digit length of 4 to 6 characters
 			const propertyId = await generateShortId(6);
 			// Create mode
+			const stepProgress = resolvePropertyStepProgress(
+				{
+					property_details: {
+						basic: basic || {},
+						rent_details: rent_details || {},
+						features: features || {},
+						accessibility: accessibility || {},
+						interior: interior || {},
+						outdoor: outdoor || {},
+						additional_information: additional_information || {},
+						documents: documents || {}
+					},
+					owner_authority_confirmed: Boolean(owner_authority_confirmed),
+					is_complete: is_complete || false
+				},
+				current_step,
+				completed_steps
+			);
+
 			const propertyData = {
 				property_id: propertyId,
 				property_owner: propertyOwner,
@@ -1030,6 +1191,7 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				},
 				owner_authority_confirmed: Boolean(owner_authority_confirmed),
 				is_complete: is_complete || false,
+				...stepProgress,
 				is_active: is_active !== undefined ? is_active : true,
 				created_by: userDetails?._id
 			};
@@ -2371,7 +2533,9 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 		const {
 			property_details = {},
 			property_owner,
-			owner_authority_confirmed
+			owner_authority_confirmed,
+			current_step,
+			completed_steps
 		} = req.body;
 
 		const rawBasic = { ...(property_details?.basic || {}) };
@@ -2416,6 +2580,48 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 				if (property_details.documents.floor_plans !== undefined) updateData["property_details.documents.floor_plans"] = property_details.documents.floor_plans;
 			}
 
+			const mergedDraftDoc = {
+				property_details: {
+					...(existing.property_details || {}),
+					...(property_details.basic !== undefined ? { basic: rawBasic } : {}),
+					...(property_details.rent_details !== undefined ? { rent_details: property_details.rent_details } : {}),
+					...(property_details.features !== undefined ? { features: property_details.features } : {}),
+					...(property_details.accessibility !== undefined ? { accessibility: property_details.accessibility } : {}),
+					...(property_details.interior !== undefined ? { interior: property_details.interior } : {}),
+					...(property_details.outdoor !== undefined ? { outdoor: property_details.outdoor } : {}),
+					...(property_details.additional_information !== undefined
+						? { additional_information: property_details.additional_information }
+						: {}),
+					...(property_details.documents !== undefined
+						? {
+								documents: {
+									...(existing.property_details?.documents || {}),
+									...property_details.documents
+								}
+							}
+						: {})
+				},
+				owner_authority_confirmed:
+					owner_authority_confirmed !== undefined
+						? Boolean(owner_authority_confirmed)
+						: existing.owner_authority_confirmed,
+				is_complete: false
+			};
+			const mergedCompletedInput =
+				completed_steps !== undefined
+					? Array.from(
+							new Set([
+								...(Array.isArray(existing.completed_steps) ? existing.completed_steps : []),
+								...normalizeStepArray(completed_steps)
+							])
+						)
+					: undefined;
+			const stepProgress = resolvePropertyStepProgress(mergedDraftDoc, current_step, mergedCompletedInput);
+			updateData.current_step = stepProgress.current_step;
+			updateData.completed_steps = stepProgress.completed_steps;
+			updateData.total_steps = stepProgress.total_steps;
+			updateData.completed_step_count = stepProgress.completed_step_count;
+
 			const updated = await PropertyModel.findByIdAndUpdate(propertyId, { $set: updateData }, {
 				new: true,
 				runValidators: false
@@ -2429,25 +2635,37 @@ export const saveDraftProperty = async (req: Request, res: Response): Promise<an
 		}
 
 		const shortId = await generateShortId(6);
+		const draftDetails = {
+			basic: rawBasic,
+			rent_details: property_details.rent_details || {},
+			features: property_details.features || {},
+			accessibility: property_details.accessibility || {},
+			interior: property_details.interior || {},
+			outdoor: property_details.outdoor || {},
+			additional_information: property_details.additional_information || {},
+			amenities_features: property_details.amenities_features || [],
+			nearby_amenities: property_details.nearby_amenities || [],
+			...(property_details.documents ? { documents: property_details.documents } : {})
+		};
+		const stepProgress = resolvePropertyStepProgress(
+			{
+				property_details: draftDetails,
+				owner_authority_confirmed: Boolean(owner_authority_confirmed),
+				is_complete: false
+			},
+			current_step,
+			completed_steps
+		);
 		const draftDoc = new PropertyModel({
 			property_id: shortId,
 			created_by: userFullDetails?._id || userDetails?._id,
 			property_owner: propertyOwner,
 			owner_authority_confirmed: Boolean(owner_authority_confirmed),
 			is_complete: false,
+			...stepProgress,
 			is_active: true,
 			status: "DRAFT",
-			property_details: {
-				basic: rawBasic,
-				rent_details: property_details.rent_details || {},
-				features: property_details.features || {},
-				accessibility: property_details.accessibility || {},
-				interior: property_details.interior || {},
-				outdoor: property_details.outdoor || {},
-				additional_information: property_details.additional_information || {},
-				amenities_features: property_details.amenities_features || [],
-				nearby_amenities: property_details.nearby_amenities || []
-			}
+			property_details: draftDetails
 		});
 
 		const saved = await draftDoc.save({ validateBeforeSave: false });

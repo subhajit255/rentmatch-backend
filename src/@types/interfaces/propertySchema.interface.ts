@@ -194,6 +194,10 @@ export interface PropertyDetails {
 export interface IPropertySchema extends ICreated {
 	property_id: string | null;
 	is_complete: boolean;
+	current_step?: number;
+	completed_steps?: number[];
+	total_steps?: number;
+	completed_step_count?: number;
 	owner_authority_confirmed?: boolean;
 	status?: "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "DRAFT" | null;
 	rejection_reason?: string | null;

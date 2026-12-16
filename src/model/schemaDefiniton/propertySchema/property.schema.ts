@@ -382,6 +382,24 @@ const propertySchema: Schema<IProperty> = new Schema<IProperty>(
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false
 		},
+		current_step: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 1,
+			min: 1,
+			max: 7
+		},
+		completed_steps: {
+			type: [Number],
+			default: []
+		},
+		total_steps: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 7
+		},
+		completed_step_count: {
+			...SCHEMA_DEFINITION_PROPERTY.optionalNullNumber,
+			default: 0
+		},
 		owner_authority_confirmed: {
 			...SCHEMA_DEFINITION_PROPERTY.optionalBoolean,
 			default: false
