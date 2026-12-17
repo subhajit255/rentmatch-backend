@@ -22,6 +22,7 @@ import {
 } from "../../controllers/schedule/scheduleManagment.controller";
 import { featureFeedbackUpdate, sendFeedback, sendFeedbackList } from "../../controllers/cms/cms/cms.controller";
 import { addAction, createTicket, deleteTicket, getTicket, getTickets, updateTicket } from "../../controllers/common/common.controller";
+import { changePassword } from "../../controllers/userManagment/userManagment.controller";
 const router = express.Router();
 
 router.route("/property/add").post(generalAuth, addProperty);
@@ -120,3 +121,6 @@ router.route("/user-report/review/:id").patch(groupOwnerAuth, reviewUserReport);
 // Admin & Superadmin property verification & approval
 router.route("/property/admin/list").get(groupOwnerAuth, adminPropertyList);
 router.route("/property/admin/verify/:propertyId").patch(groupOwnerAuth, adminVerifyProperty);
+
+// Change password for all authenticated user roles
+router.route("/change-password").post(generalAuth, changePassword).patch(generalAuth, changePassword);

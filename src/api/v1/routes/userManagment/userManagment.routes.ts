@@ -1,7 +1,7 @@
 import express from "express";
 import generalAuth from "../../../../middlewares/auth/generalAuth.middleware";
 import {
-	getProfile, memberList, updateProfile, updateProfileImage,
+	getProfile, changePassword, memberList, updateProfile, updateProfileImage,
 	memberManagementDetails, memberManagementPropertyList,
 	memberPropertydetails,
 	memberManagementPostList,
@@ -24,6 +24,7 @@ const router = express.Router();
 router.route("/get-profile").get(generalAuth, getProfile);
 router.route("/update-profile").put(generalAuth, updateProfile);
 router.route("/update-profile-image").put(generalAuth, upload.fields([{ name: "profileImages", maxCount: 1 }]), updateProfileImage);
+router.route("/change-password").post(generalAuth, changePassword).patch(generalAuth, changePassword);
 
 // Property Manager Onboarding & Verification
 router.route("/pm-onboarding/status").get(generalAuth, getPmOnboardingStatus);

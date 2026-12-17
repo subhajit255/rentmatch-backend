@@ -207,7 +207,21 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 	console.log("userId", userId);
 
 	try {
-		const { page, limit } = req.params;
+		const KNOWN_POST_STATUSES = new Set(["ACTIVE", "INACTIVE", "PAUSED", "CLOSED", "DRAFT"]);
+		const rawParam1 = req.params.page;
+		const rawParam2 = req.params.limit;
+		const rawParam3 = req.params.status;
+
+		let page = rawParam1;
+		let limit = rawParam2;
+		let paramStatus = rawParam3;
+
+		if (rawParam1 && KNOWN_POST_STATUSES.has(String(rawParam1).trim().toUpperCase())) {
+			paramStatus = rawParam1;
+			page = rawParam2;
+			limit = rawParam3;
+		}
+
 		const sortBy = "created_date";
 		const sortOrder = "desc";
 		const {
@@ -229,8 +243,10 @@ export const postList = async (req: Request, res: Response): Promise<any> => {
 			suburb,
 			postcode,
 			accessibility,
-			status: statusFilter
+			status: queryStatus
 		} = req.query;
+
+		const statusFilter = paramStatus || queryStatus;
 
 		const andConditions: any[] = [];
 		if (userDetails && userDetails.role === ROLES.tenant) {

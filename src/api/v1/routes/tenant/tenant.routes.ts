@@ -33,7 +33,7 @@ router.route("/property/show-category-wishlist").get(generalAuth, listcategoryWi
 
 //post
 router.route("/post/add").post(tenantAuth, addPost);
-router.route("/post/list/:page?/:limit?").get(tenantAuth, postList);
+router.route("/post/list/:page?/:limit?/:status?").get(tenantAuth, postList);
 router.route("/post/details/:id?").get(tenantAuth, postDetails);
 router.route("/post/update/:id?").put(tenantAuth, postUpdate);
 router.route("/post/delete/:id?").delete(tenantAuth, postDelete);

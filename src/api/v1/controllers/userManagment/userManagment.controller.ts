@@ -24,7 +24,7 @@ import { notification } from "../../../../services/notification/notification/not
 
 export const memberList = async (req: Request, res: Response): Promise<any> => {
 	let { role, page, limit } = req.params;
-	role = role.toUpperCase().replace(/_/g, ' ');
+	role = role.toUpperCase().replace(/_/g, " ");
 	const payload = {
 		page: page,
 		limit: limit
@@ -33,9 +33,9 @@ export const memberList = async (req: Request, res: Response): Promise<any> => {
 
 	let model: Model<any>;
 	if (role === ROLES.super_admin || role === ROLES.admin) {
-		model = GroupOwnerModel
+		model = GroupOwnerModel;
 	} else if (role === ROLES.property_manager || role === ROLES.tenant || role === ROLES.landlord) {
-		model = MemberModel
+		model = MemberModel;
 	} else {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.custom("Unauthorised Role!")
@@ -47,7 +47,6 @@ export const memberList = async (req: Request, res: Response): Promise<any> => {
 
 		const membersWithPermission = [];
 		for (let user of members) {
-
 			const userSubscription = await checkUserSubscription(user?._id);
 
 			const permission = await RolePermissionModel.findOne({ user_id: user._id }).lean();
@@ -67,8 +66,8 @@ export const memberList = async (req: Request, res: Response): Promise<any> => {
 				totalItems: result.totalItems,
 				totalPages: result.totalPages,
 				currentPage: result.currentPage,
-				limit,
-			},
+				limit
+			}
 		});
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -151,12 +150,12 @@ export const memberList = async (req: Request, res: Response): Promise<any> => {
 export const userStatusUpdate = async (req: Request, res: Response): Promise<any> => {
 	let { role, uid } = req.params;
 	let user;
-	role = role.toUpperCase().replace(/_/g, ' ');
+	role = role.toUpperCase().replace(/_/g, " ");
 	let model: Model<any>;
 	if (role === ROLES.super_admin || role === ROLES.admin) {
-		model = GroupOwnerModel
+		model = GroupOwnerModel;
 	} else if (role === ROLES.property_manager || role === ROLES.tenant || role === ROLES.landlord) {
-		model = MemberModel
+		model = MemberModel;
 	} else {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.custom("Unauthorised Role!")
@@ -203,7 +202,6 @@ export const adminList = async (req: Request, res: Response): Promise<any> => {
 export const memberManagementDetails = async (req: Request, res: Response): Promise<any> => {
 	const { uid } = req.params;
 	try {
-
 		const member = await MemberModel.findById(uid).lean();
 		let memberSubscription = null;
 
@@ -214,8 +212,8 @@ export const memberManagementDetails = async (req: Request, res: Response): Prom
 			})
 				.sort({ createdAt: -1 })
 				.populate({
-					path: 'subscription_id',
-					select: 'name price duration' // optimize payload
+					path: "subscription_id",
+					select: "name price duration" // optimize payload
 				})
 				.lean();
 		}
@@ -230,19 +228,22 @@ export const memberManagementDetails = async (req: Request, res: Response): Prom
 			error
 		});
 	}
-}
+};
 
 export const memberManagementPropertyList = async (req: Request, res: Response): Promise<any> => {
 	const { page, limit, uid } = req.params;
 	try {
 		const propertyList = await PropertyModel.find({ created_by: uid, status: { $ne: "DRAFT" } })
-			.populate('created_by')
-			.populate('property_details.basic.property_type_id')
+			.populate("created_by")
+			.populate("property_details.basic.property_type_id")
 			.sort({ createdAt: -1 })
 			.lean();
 		// console.log("propertyList", propertyList);
 
-		const result = await advancedFilterPaginate(propertyList as any, { page: parseInt(page), limit: parseInt(limit) });
+		const result = await advancedFilterPaginate(propertyList as any, {
+			page: parseInt(page),
+			limit: parseInt(limit)
+		});
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
@@ -251,8 +252,8 @@ export const memberManagementPropertyList = async (req: Request, res: Response):
 				totalItems: result.totalItems,
 				totalPages: result.totalPages,
 				currentPage: result.currentPage,
-				limit,
-			},
+				limit
+			}
 		});
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -260,14 +261,14 @@ export const memberManagementPropertyList = async (req: Request, res: Response):
 			error
 		});
 	}
-}
+};
 
 export const memberPropertydetails = async (req: Request, res: Response): Promise<any> => {
 	const { propertyId } = req.params;
 	try {
 		const propertyList = await PropertyModel.findById(propertyId)
-			.populate('created_by')
-			.populate('property_details.basic.property_type_object_id')
+			.populate("created_by")
+			.populate("property_details.basic.property_type_object_id")
 			.sort({ createdAt: -1 })
 			.lean();
 
@@ -281,16 +282,19 @@ export const memberPropertydetails = async (req: Request, res: Response): Promis
 			error
 		});
 	}
-}
+};
 export const memberManagementPostList = async (req: Request, res: Response): Promise<any> => {
 	const { page, limit, uid } = req.params;
 	try {
 		const propertyPostList = await PropatyPostModel.find({ created_by: new mongoose.Types.ObjectId(uid) })
-			.populate('created_by')
-			.populate('property_type_object_id')
+			.populate("created_by")
+			.populate("property_type_object_id")
 			.sort({ createdAt: -1 })
 			.lean();
-		const result = await advancedFilterPaginate(propertyPostList as any, { page: parseInt(page), limit: parseInt(limit) });
+		const result = await advancedFilterPaginate(propertyPostList as any, {
+			page: parseInt(page),
+			limit: parseInt(limit)
+		});
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
@@ -299,8 +303,8 @@ export const memberManagementPostList = async (req: Request, res: Response): Pro
 				totalItems: result.totalItems,
 				totalPages: result.totalPages,
 				currentPage: result.currentPage,
-				limit,
-			},
+				limit
+			}
 		});
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
@@ -308,14 +312,14 @@ export const memberManagementPostList = async (req: Request, res: Response): Pro
 			error
 		});
 	}
-}
+};
 
 export const memberManagementPostDetails = async (req: Request, res: Response): Promise<any> => {
 	const { postId } = req.params;
 	try {
 		const propertyPostDetails = await PropatyPostModel.findById(postId)
-			.populate('created_by')
-			.populate('property_type_object_id')
+			.populate("created_by")
+			.populate("property_type_object_id")
 			.sort({ createdAt: -1 })
 			.lean();
 
@@ -329,7 +333,7 @@ export const memberManagementPostDetails = async (req: Request, res: Response): 
 			error
 		});
 	}
-}
+};
 
 export const memberManagementChatList = async (req: Request, res: Response): Promise<any> => {
 	const userObjectId = new Types.ObjectId(req.params.userObjectId);
@@ -338,21 +342,14 @@ export const memberManagementChatList = async (req: Request, res: Response): Pro
 		const chatUsersList = await MessageModel.aggregate([
 			{
 				$match: {
-					$or: [
-						{ sender: userObjectId },
-						{ receiver: userObjectId }
-					]
+					$or: [{ sender: userObjectId }, { receiver: userObjectId }]
 				}
 			},
 			{ $sort: { createdAt: -1 } },
 			{
 				$addFields: {
 					chatPartnerId: {
-						$cond: [
-							{ $eq: ["$sender", userObjectId] },
-							"$receiver",
-							"$sender"
-						]
+						$cond: [{ $eq: ["$sender", userObjectId] }, "$receiver", "$sender"]
 					}
 				}
 			},
@@ -396,14 +393,13 @@ export const memberManagementChatList = async (req: Request, res: Response): Pro
 			message: "Chat users retrieved successfully",
 			result: chatUsersList
 		});
-
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.error,
 			error
 		});
 	}
-}
+};
 
 export const memberManagementChatDetails = async (req: Request, res: Response): Promise<any> => {
 	const { rid, sid } = req.params;
@@ -413,7 +409,7 @@ export const memberManagementChatDetails = async (req: Request, res: Response): 
 			sender: { $in: [sid, rid] },
 			receiver: { $in: [sid, rid] }
 		})
-			.populate('sender receiver', 'email _id role last_name first_name')
+			.populate("sender receiver", "email _id role last_name first_name")
 			.sort({ createdAt: 1 })
 			.lean();
 
@@ -422,27 +418,29 @@ export const memberManagementChatDetails = async (req: Request, res: Response): 
 			message: "Chat users retrieved successfully",
 			result: userChatList
 		});
-
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.error,
 			error
 		});
 	}
-}
+};
 
 export const memberManagementScheduleList = async (req: Request, res: Response): Promise<any> => {
 	const { page, limit, uid } = req.params;
 	try {
 		const userScheduleList = await ScheduleModel.find({ created_by: uid })
-			.populate('visitor_id')
-			.populate('receiver_id')
-			.populate('created_by')
-			.populate('property_object_id')
+			.populate("visitor_id")
+			.populate("receiver_id")
+			.populate("created_by")
+			.populate("property_object_id")
 			.sort({ createdAt: -1 })
 			.lean();
 
-		const result = await advancedFilterPaginate(userScheduleList as any, { page: parseInt(page), limit: parseInt(limit) });
+		const result = await advancedFilterPaginate(userScheduleList as any, {
+			page: parseInt(page),
+			limit: parseInt(limit)
+		});
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
@@ -451,48 +449,90 @@ export const memberManagementScheduleList = async (req: Request, res: Response):
 				totalItems: result.totalItems,
 				totalPages: result.totalPages,
 				currentPage: result.currentPage,
-				limit,
-			},
+				limit
+			}
 		});
 	} catch (error) {
 		return res.status(StatusCodes.BAD_REQUEST).json({
 			message: MESSAGE.error,
 			error
-		})
+		});
 	}
-}
+};
 
 export const changePassword = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const { email, old_password, new_password, confirm_password } = req.body;
+		const { role, current_password, new_password } = req.body;
+		const userEmail = req.user?.email;
+		const targetRole = String(role || req.user?.role || "")
+			.trim()
+			.toUpperCase();
 
-		const user = await MemberModel.findOne({ email });
+		if (!userEmail) {
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				success: false,
+				message: "Unauthorized"
+			});
+		}
+
+		if (!targetRole || !current_password || !new_password) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "role, current_password, and new_password are required"
+			});
+		}
+
+		if (req.user?.role && targetRole !== String(req.user.role).trim().toUpperCase()) {
+			return res.status(StatusCodes.FORBIDDEN).json({
+				success: false,
+				message: "Role mismatch for authenticated user"
+			});
+		}
+
+		let model: Model<any>;
+		if (targetRole === ROLES.super_admin || targetRole === ROLES.admin) {
+			model = GroupOwnerModel;
+		} else if (
+			targetRole === ROLES.landlord ||
+			targetRole === ROLES.tenant ||
+			targetRole === ROLES.property_manager
+		) {
+			model = MemberModel;
+		} else {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: MESSAGE.custom("Unauthorised Role!")
+			});
+		}
+
+		const user = await model.findOne({ email: userEmail, role: targetRole });
 		if (!user) {
-			return res.status(404).json({ message: "User not found" });
+			return res.status(StatusCodes.NOT_FOUND).json({
+				success: false,
+				message: "User not found"
+			});
 		}
-		// Check if the old password is correct
-		const oldPassword: string = user.password ?? "";
 
-		const isMatch = await service.auth.comparePassword(old_password, oldPassword);
-		// const isMatch = await service.auth.hashPassword(old_password);
+		const isMatch = await service.auth.comparePassword(String(current_password), user.password ?? "");
 		if (!isMatch) {
-			return res.status(401).json({ message: "Old password is incorrect" });
+			return res.status(StatusCodes.UNAUTHORIZED).json({
+				success: false,
+				message: "Current password is incorrect"
+			});
 		}
 
-		// Check if new passwords match
-		if (new_password !== confirm_password) {
-			return res.status(400).json({ message: "New passwords do not match" });
-		}
+		const hashedPassword = await service.auth.hashPassword(String(new_password));
+		await model.findByIdAndUpdate(user._id, { $set: { password: hashedPassword } });
 
-		// Update the password
-		user.password = await service.auth.hashPassword(new_password); // This will be hashed in the pre-save hook
-		await user.save();
-
-		res.json({ message: "Password updated successfully" });
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: "Password updated successfully"
+		});
 	} catch (error) {
-		return res.status(StatusCodes.BAD_REQUEST).json({
-			message: MESSAGE.custom("Login Unsuccessful!"),
-			error
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: "Failed to update password",
+			error: error instanceof Error ? error.message : String(error)
 		});
 	}
 };
@@ -507,7 +547,7 @@ export const getProfile = async (req: Request, res: Response): Promise<any> => {
 		if (role === ROLES.super_admin || role === ROLES.admin) {
 			model = GroupOwnerModel;
 		} else if (role === ROLES.landlord || role === ROLES.tenant || role === ROLES.property_manager) {
-			model = MemberModel
+			model = MemberModel;
 		} else if (role === ROLES.guest) {
 			return res.status(StatusCodes.OK).json({
 				message: MESSAGE.get.succ,
@@ -538,7 +578,8 @@ export const getProfile = async (req: Request, res: Response): Promise<any> => {
 
 export const updateProfile = async (req: Request, res: Response): Promise<any> => {
 	try {
-		const { first_name,
+		const {
+			first_name,
 			middle_name,
 			last_name,
 			gender,
@@ -551,7 +592,8 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
 			date_of_birth,
 			contact_label,
 			phone_number,
-			phone_extension } = req.body;
+			phone_extension
+		} = req.body;
 
 		const userDetails = await getDetailsByEmail(req.user.email);
 
@@ -562,8 +604,12 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
 		let model: Model<any>;
 		if (userDetails.role === ROLES.super_admin || userDetails.role === ROLES.admin) {
 			model = GroupOwnerModel;
-		} else if (userDetails.role === ROLES.landlord || userDetails.role === ROLES.tenant || userDetails.role === ROLES.property_manager) {
-			model = MemberModel
+		} else if (
+			userDetails.role === ROLES.landlord ||
+			userDetails.role === ROLES.tenant ||
+			userDetails.role === ROLES.property_manager
+		) {
+			model = MemberModel;
 		} else {
 			return res.status(StatusCodes.BAD_REQUEST).json({
 				message: MESSAGE.custom("Unauthorised Role!")
@@ -595,11 +641,9 @@ export const updateProfile = async (req: Request, res: Response): Promise<any> =
 			userUpdateInstanse.company_details = req.body.company_details;
 		}
 
-		const updatedUser = await model.findByIdAndUpdate(
-			{ _id: userDetails?._id },
-			{ $set: userUpdateInstanse },
-			{ new: true }
-		).select("-password -otp");
+		const updatedUser = await model
+			.findByIdAndUpdate({ _id: userDetails?._id }, { $set: userUpdateInstanse }, { new: true })
+			.select("-password -otp");
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
@@ -623,30 +667,36 @@ export const updateProfileImage = async (req: Request, res: Response): Promise<a
 		let model: Model<any>;
 		if (userDetails.role === ROLES.super_admin || userDetails.role === ROLES.admin) {
 			model = GroupOwnerModel;
-		} else if (userDetails.role === ROLES.landlord || userDetails.role === ROLES.tenant || userDetails.role === ROLES.property_manager) {
-			model = MemberModel
+		} else if (
+			userDetails.role === ROLES.landlord ||
+			userDetails.role === ROLES.tenant ||
+			userDetails.role === ROLES.property_manager
+		) {
+			model = MemberModel;
 		} else {
 			return res.status(StatusCodes.BAD_REQUEST).json({
 				message: MESSAGE.custom("Unauthorised Role!")
 			});
 		}
 
-		const uploadedImagesPromises = (req.files && "profileImages" in req.files)
-			? (req.files.profileImages as Express.Multer.File[]).map(async (file) => {
-
-				const peofileImageUpdate = await uploadImageToS3Service('profile_images', file);
-				return peofileImageUpdate;
-			})
-			: [];
+		const uploadedImagesPromises =
+			req.files && "profileImages" in req.files
+				? (req.files.profileImages as Express.Multer.File[]).map(async (file) => {
+						const peofileImageUpdate = await uploadImageToS3Service("profile_images", file);
+						return peofileImageUpdate;
+					})
+				: [];
 
 		const [profileImageUpdate] = await Promise.all(uploadedImagesPromises);
 
-		const updatedUser = await model.findOneAndUpdate(
-			{ _id: userDetails._id },
-			{
-				profile_image: profileImageUpdate
-			}
-		).lean();
+		const updatedUser = await model
+			.findOneAndUpdate(
+				{ _id: userDetails._id },
+				{
+					profile_image: profileImageUpdate
+				}
+			)
+			.lean();
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
 			result: updatedUser
@@ -668,21 +718,21 @@ export const deleteUser = async (req: Request, res: Response): Promise<any> => {
 			user = await MemberModel.findOne({ email });
 		}
 		if (!user) {
-			return res.status(404).json({ message: 'User not found' });
+			return res.status(404).json({ message: "User not found" });
 		}
 		let model: Model<any> | null = null;
 		const role = user.role;
 		if (role === ROLES.super_admin || role === ROLES.admin) {
 			model = GroupOwnerModel;
 		} else if (role === ROLES.landlord || role === ROLES.tenant || role === ROLES.property_manager) {
-			model = MemberModel
+			model = MemberModel;
 		} else {
 			return res.status(StatusCodes.BAD_REQUEST).json({
 				message: MESSAGE.custom("Unauthorised Role!")
 			});
 		}
-		const deletedUser = (model) ? await model.findByIdAndDelete(user._id) : null;
-		if (!deletedUser) return res.status(404).json({ message: 'Something went wrong' });
+		const deletedUser = model ? await model.findByIdAndDelete(user._id) : null;
+		if (!deletedUser) return res.status(404).json({ message: "Something went wrong" });
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.custom("Deleted successfully!")
@@ -910,9 +960,7 @@ export const reviewPmVerification = async (req: Request, res: Response): Promise
 			await notification({
 				user_id: String(updated._id),
 				title:
-					status === "APPROVED"
-						? "Professional Account Approved"
-						: "Professional Account Request Rejected",
+					status === "APPROVED" ? "Professional Account Approved" : "Professional Account Request Rejected",
 				message:
 					status === "APPROVED"
 						? "Your agency verification has been approved! Please go to Account verification to choose your plan and complete setup."
@@ -976,7 +1024,9 @@ export const linkPmAgentboxFeed = async (req: Request, res: Response): Promise<a
 		}
 
 		const officeName = String(req.body?.office_name || "").trim();
-		const agentId = String(req.body?.agent_id || "").trim().toUpperCase();
+		const agentId = String(req.body?.agent_id || "")
+			.trim()
+			.toUpperCase();
 
 		if (!officeName) {
 			return res.status(StatusCodes.BAD_REQUEST).json({
@@ -1048,4 +1098,3 @@ export const linkPmAgentboxFeed = async (req: Request, res: Response): Promise<a
 		});
 	}
 };
-
