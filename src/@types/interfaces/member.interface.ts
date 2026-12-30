@@ -59,6 +59,7 @@ export interface IMemberSchema extends ICreated {
 		}>;
 	};
 	devices_token: string | null;
+	fcm_token?: string | null;
 	profile_image: string | null;
 	date: SchemaDefinitionProperty<Date>;
 	last_login_date: SchemaDefinitionProperty<Date | null>;

@@ -7,6 +7,7 @@ import PropertyModel from "../../../../model/models/propertyModel/Property.model
 import mongoose from "mongoose";
 import { ROLES } from "../../../../constants/roles/roles";
 import { REQUEST_STATUS } from "../../../../constants/status/status";
+import { notifyUsers } from "../../../../services/notification/notification/notification.service";
 
 // Restricts schedule queries to ones the current user takes part in (admins see all).
 // Returns null when the user can't be resolved.
@@ -48,6 +49,24 @@ export const createSchedule = async (req: Request, res: Response): Promise<any> 
 			// requesting again (e.g. after a rejection) starts a fresh request
 			status: REQUEST_STATUS.pending
 		}, { upsert: true, new: true }).sort({ createdAt: -1 }).lean();
+
+		if (findProperty?.created_by) {
+			const propName = (findProperty as any)?.property_details?.basic?.property_name || "a property";
+			const visitorName =
+				[userDetails?.first_name, userDetails?.last_name].filter(Boolean).join(" ").trim() ||
+				userDetails?.user_name ||
+				"A tenant";
+			await notifyUsers({
+				userIds: [findProperty.created_by],
+				title: "New Inspection Request",
+				message: `${visitorName} requested an inspection for ${propName}${date ? ` on ${date}` : ""}${time ? ` at ${time}` : ""}.`,
+				clickUrl: "/inspections",
+				data: {
+					type: "INSPECTION_REQUEST",
+					propertyId: String(property_object_id)
+				}
+			});
+		}
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,
@@ -331,6 +350,27 @@ export const scheduleAcceptedRejected = async (req: Request, res: Response): Pro
 			{ _id: schedule_object_id, property_object_id },
 			{ status: status, accepted_rejected_by, reasons },
 			{ new: true }).lean();
+
+		if (updateSchedule?.visitor_id) {
+			const upperStatus = String(status || "").toUpperCase();
+			const statusText =
+				upperStatus === "ACCEPTED" || upperStatus === "APPROVED"
+					? "accepted"
+					: upperStatus === "REJECTED"
+						? `rejected${reasons ? `: ${reasons}` : ""}`
+						: upperStatus.toLowerCase() || "updated";
+			await notifyUsers({
+				userIds: [updateSchedule.visitor_id],
+				title: "Inspection Update",
+				message: `Your inspection request has been ${statusText}.`,
+				clickUrl: "/inspections",
+				data: {
+					type: "INSPECTION_STATUS",
+					scheduleId: String(updateSchedule._id),
+					status: upperStatus
+				}
+			});
+		}
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,

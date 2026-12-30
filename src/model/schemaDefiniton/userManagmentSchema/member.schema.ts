@@ -160,6 +160,7 @@ const memberSchema: Schema<IMember> = new Schema<IMember>(
 				trim: true
 			}
 		},
+		fcm_token: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
 	},
 	{
 		...GENERAL_SCHEMA_OPTIONS,

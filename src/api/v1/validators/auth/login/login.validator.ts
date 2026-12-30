@@ -18,5 +18,7 @@ export const loginValidator = Joi.object({
 		then: Joi.string().optional(),
 		otherwise: Joi.string().required()
 	}),
-	devices_token: Joi.string().optional()
+	devices_token: Joi.string().allow(null, "").optional(),
+	fcm_token: Joi.string().allow(null, "").optional(),
+	fcmToken: Joi.string().allow(null, "").optional()
 });

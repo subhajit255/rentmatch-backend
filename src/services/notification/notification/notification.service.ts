@@ -3,15 +3,62 @@ import groupOwnerModel from "../../../model/models/usersManagmentModel/groupOwne
 import memberModel from "../../../model/models/usersManagmentModel/member.model";
 import notificationModel from "../../../model/models/settingModel/notification.model";
 import { getCurrentMongoDBFormattedDate } from "../../date/date.service";
+import { sendPushToUsers } from "../firebase/sendPushNotification.services";
+
+export const notifyUsers = async (payload: {
+	userIds: Array<string | ObjectId | any>;
+	title: string;
+	message: string;
+	clickUrl?: string;
+	data?: Record<string, string>;
+	sendPush?: boolean;
+}) => {
+	try {
+		const uniqueUserIds = Array.from(
+			new Set(
+				(payload.userIds || [])
+					.filter(Boolean)
+					.map((id) => String(id))
+			)
+		);
+		if (uniqueUserIds.length === 0) return [];
+
+		const createdAt = getCurrentMongoDBFormattedDate();
+		const docs = uniqueUserIds.map((user_id) => ({
+			title: payload.title,
+			message: payload.message,
+			user_id,
+			created_at: createdAt
+		}));
+
+		const savedNotifications = await notificationModel.insertMany(docs);
+
+		if (payload.title && payload.message && payload.sendPush !== false) {
+			sendPushToUsers(uniqueUserIds, {
+				title: String(payload.title),
+				body: String(payload.message),
+				clickUrl: payload.clickUrl,
+				data: payload.data
+			}).catch((pushErr) => {
+				console.error("[Firebase] Non-blocking push error in notifyUsers():", pushErr);
+			});
+		}
+
+		return savedNotifications;
+	} catch (error) {
+		console.error("Error creating user notifications:", error);
+		return [];
+	}
+};
 
 export const notification = async (notificationPayload: any) => {
 	try {
 		// Fetch all group owners and the specific member for the given member_id
-		const member_id = notificationPayload.member_id;
-		// console.log("member_id", notificationPayload);
+		const member_id = notificationPayload.member_id || notificationPayload.user_id;
 
-		const groupOwners = await groupOwnerModel.find().lean();
-		const member = await memberModel.findById(member_id).lean(); // Fetch a single member
+		const groupOwners =
+			notificationPayload.includeAdmins === false ? [] : await groupOwnerModel.find().lean();
+		const member = member_id ? await memberModel.findById(member_id).lean() : null;
 
 		const title = notificationPayload.title;
 		const message = notificationPayload.message;
@@ -19,9 +66,8 @@ export const notification = async (notificationPayload: any) => {
 		// Combine user IDs from both owners and the single member
 		const userIds = [
 			...groupOwners.map(owner => owner._id),
-			member ? member._id : null // Add member ID if it exists
-		].filter(id => id !== null); // Filter out any null values
-		// console.log("member", member);/
+			member ? member._id : null
+		].filter((id): id is NonNullable<typeof id> => id !== null);
 
 		// Create notifications for each user ID
 		const notifications = userIds.map(user_id => ({
@@ -32,11 +78,25 @@ export const notification = async (notificationPayload: any) => {
 		}));
 
 		// Insert all notifications into the database
-		return await notificationModel.insertMany(notifications);
+		const savedNotifications = await notificationModel.insertMany(notifications);
+
+		// Send Firebase push notification non-blockingly (Web + Android + iOS)
+		if (title && message && userIds.length > 0 && notificationPayload.sendPush !== false) {
+			sendPushToUsers(userIds as any[], {
+				title: String(title),
+				body: String(message),
+				clickUrl: notificationPayload.clickUrl,
+				data: notificationPayload.data
+			}).catch((pushErr) => {
+				console.error("[Firebase] Non-blocking push error in notification():", pushErr);
+			});
+		}
+
+		return savedNotifications;
 
 	} catch (error) {
 		console.error("Error creating notifications:", error);
-		throw error; // Handle the error as needed
+		throw error;
 	}
 };
 
@@ -44,7 +104,6 @@ export const notificationShowAll = async (notificationPayload: any) => {
 	try {
 		const groupOwners = await groupOwnerModel.find().lean();
 		const members = await memberModel.find().lean();
-		// console.log("fetchMemberId", fetchMemberId);
 		const title = notificationPayload.title;
 		const message = notificationPayload.message;
 		const userIds = [
@@ -58,7 +117,21 @@ export const notificationShowAll = async (notificationPayload: any) => {
 			user_id: user_id,
 			created_at: getCurrentMongoDBFormattedDate()
 		}));
-		return await notificationModel.insertMany(result);
+		const savedNotifications = await notificationModel.insertMany(result);
+
+		// Send Firebase push notification non-blockingly (Web + Android + iOS)
+		if (title && message && userIds.length > 0 && notificationPayload.sendPush !== false) {
+			sendPushToUsers(userIds as any[], {
+				title: String(title),
+				body: String(message),
+				clickUrl: notificationPayload.clickUrl,
+				data: notificationPayload.data
+			}).catch((pushErr) => {
+				console.error("[Firebase] Non-blocking push error in notificationShowAll():", pushErr);
+			});
+		}
+
+		return savedNotifications;
 
 	} catch (error: any) {
 		console.log("Notification Error", error);

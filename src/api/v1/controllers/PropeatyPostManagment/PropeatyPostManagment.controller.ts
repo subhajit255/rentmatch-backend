@@ -13,6 +13,7 @@ import {
 } from "../../../../services/common/paginate.service";
 import mongoose from "mongoose";
 import { PROPERTY_POST_STATUS, STATUS } from "../../../../constants/status/status";
+import { notifyUsers } from "../../../../services/notification/notification/notification.service";
 import { findRequestPropertyPost, normalizeAmenities } from "../../../../utils/helper";
 import { log } from "node:console";
 import { get } from "axios";
@@ -843,6 +844,23 @@ export const sendpostRequest = async (req: Request, res: Response): Promise<any>
 		$set: { last_activity_at: new Date() }
 	});
 
+	if (fetchPropertyPost.created_by) {
+		const senderName =
+			[userDetails?.first_name, userDetails?.last_name].filter(Boolean).join(" ").trim() ||
+			userDetails?.user_name ||
+			"A landlord";
+		await notifyUsers({
+			userIds: [fetchPropertyPost.created_by],
+			title: "New Property Invitation",
+			message: `${senderName} invited you to connect regarding "${fetchPropertyPost.subject || "your rental request"}".`,
+			clickUrl: "/my-posts",
+			data: {
+				type: "POST_INVITATION",
+				postId: String(fetchPropertyPost._id)
+			}
+		});
+	}
+
 	return res.status(StatusCodes.OK).json({
 		message: MESSAGE.get.succ,
 		result: isRequestProperty || {}
@@ -890,6 +908,21 @@ export const acceptRejectPostRequest = async (req: Request, res: Response): Prom
 	if (isRequestPropertyPost?.property_post_object_id) {
 		await PropatyPostModel.findByIdAndUpdate(isRequestPropertyPost.property_post_object_id, {
 			$set: { last_activity_at: new Date() }
+		});
+	}
+
+	if (existingReq?.requested_by && propertyPostStatus !== PROPERTY_POST_STATUS.pending) {
+		const postSubject = (existingReq.property_post_object_id as any)?.subject || "a rental request";
+		await notifyUsers({
+			userIds: [existingReq.requested_by],
+			title: `Invitation ${propertyPostStatus === PROPERTY_POST_STATUS.approved ? "Accepted" : "Declined"}`,
+			message: `Your invitation for "${postSubject}" was ${propertyPostStatus === PROPERTY_POST_STATUS.approved ? "accepted" : "declined"} by the tenant.`,
+			clickUrl: "/find-tenant",
+			data: {
+				type: "POST_INVITATION_RESPONSE",
+				requestPostId: String(request_post_id),
+				status: propertyPostStatus
+			}
 		});
 	}
 

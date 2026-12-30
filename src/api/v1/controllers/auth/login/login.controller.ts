@@ -41,7 +41,11 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 				});
 			}
 		} else {
-			const { user_id, password } = req.body;
+			const { user_id, password, fcm_token, fcmToken } = req.body;
+			const resolvedFcmToken =
+				typeof (fcm_token ?? fcmToken) === "string" && (fcm_token ?? fcmToken).trim()
+					? (fcm_token ?? fcmToken).trim()
+					: null;
 			const query = user_id.includes("@")
 				? { email: convertCaseInsensitiveForQuery(user_id) }
 				: { user_name: user_id };
@@ -112,11 +116,12 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 				});
 			}
 
+			const updateFields: Record<string, any> = {
+				last_login_date: Date.now()
+			};
+
 			// Creating JWT Payload for JWT generation
 			if (role === ROLES.super_admin || role === ROLES.admin) {
-				// Updating Last login date with current system date
-				userInstance.last_login_date = Date.now();
-				// userInstance.devices_token = devices_token ?? null;
 				// Creating JWT payload for Group Owner login
 				jwtPayload = {
 					//_id: userInstance._id,
@@ -127,10 +132,10 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 					user_name: userInstance.user_name
 				};
 			} else if (role === ROLES.property_manager || role === ROLES.landlord || role === ROLES.tenant || role === ROLES.member) {
-				// Updating Last login date with current system date
-				userInstance.last_login_date = Date.now();
-				userInstance.employee_status = "ACTIVE";
-				// userInstance.devices_token = devices_token ?? null;
+				updateFields.employee_status = "ACTIVE";
+				if (resolvedFcmToken) {
+					updateFields.fcm_token = resolvedFcmToken;
+				}
 				// Creating JWT payload for member login
 				jwtPayload = {
 					//_id: userInstance._id,
@@ -143,11 +148,12 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 			}
 			// Generating JWT
 			const token: string = await service.auth.generateJWT(jwtPayload);
-			// console.log("userInstance-----------------", userInstance);
 
 			// Updating the database
 			// never return the password hash / OTP to the client
-			const loginInstance = await model.findByIdAndUpdate(userInstance._id, userInstance, { new: true }).select("-password -otp");
+			const loginInstance = await model
+				.findByIdAndUpdate(userInstance._id, { $set: updateFields }, { new: true })
+				.select("-password -otp");
 			let rolePermission; // base object
 
 			if (req.body.role === ROLES.admin) {

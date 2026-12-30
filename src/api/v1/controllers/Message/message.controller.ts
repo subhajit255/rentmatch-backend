@@ -5,6 +5,7 @@ import { StatusCodes } from "http-status-codes";
 import { MESSAGE } from "../../../../constants/message";
 import { get } from "axios";
 import { getDetailsByEmail } from "../../../../services/common/commonFunction.service";
+import { notifyUsers } from "../../../../services/notification/notification/notification.service";
 
 
 // export const addMessage = async (req: Request, res: Response): Promise<any> => {
@@ -128,6 +129,25 @@ export const sendMessage = async (req: Request, res: Response): Promise<any> => 
 		await message.save();
 		await message.populate('sender', 'username email');
 		await message.populate('receiver', 'username email');
+
+		if (receiver && String(receiver) !== String(sender)) {
+			const senderName =
+				[userDetails?.first_name, userDetails?.last_name].filter(Boolean).join(" ").trim() ||
+				userDetails?.user_name ||
+				"Someone";
+			const preview = String(content).trim().slice(0, 120);
+			await notifyUsers({
+				userIds: [receiver],
+				title: `New message from ${senderName}`,
+				message: preview,
+				clickUrl: "/message",
+				data: {
+					type: "NEW_MESSAGE",
+					senderId: String(sender || ""),
+					messageId: String(message._id)
+				}
+			});
+		}
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.post.succ,

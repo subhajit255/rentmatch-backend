@@ -24,7 +24,7 @@ import {
 } from "../../../../utils/helper";
 import { PROPERTY_STATUS } from "../../../../constants/status/status";
 import { ROLES } from "../../../../constants/roles/roles";
-import { notification } from "../../../../services/notification/notification/notification.service";
+import { notification, notifyUsers } from "../../../../services/notification/notification/notification.service";
 import { get } from "axios";
 
 const numericRangeCond = (fieldPath: string, min?: number, max?: number) => {
@@ -2816,12 +2816,17 @@ export const adminVerifyProperty = async (req: Request, res: Response): Promise<
 						: status === "REJECTED"
 							? `rejected. Reason: ${rejectionReason}. Please update and resubmit your property for review`
 							: "moved back to Submitted";
-				await notification({
-					user_id: String(updated.created_by),
+				await notifyUsers({
+					userIds: [updated.created_by],
 					title: `Property ${status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Rejected" : "Verification Update"}`,
 					message: `${propName} has been ${statusLabel}.`,
-					type: "PROPERTY_VERIFICATION"
-				} as any);
+					clickUrl: "/my-properties",
+					data: {
+						type: "PROPERTY_VERIFICATION",
+						propertyId: String(updated._id),
+						status
+					}
+				});
 			} catch (notifErr) {
 				console.warn("Property verification notification failed:", notifErr);
 			}
