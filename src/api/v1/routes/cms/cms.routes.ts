@@ -9,6 +9,11 @@ import { addContactUs, addWhatWeDo, cmsFeedbackList, listContactUs, listWhatWeDo
 import { group } from "console";
 import { addHelpDeak, listHelpDeak } from "../../controllers/common/common.controller";
 import { postList } from "../../controllers/PropeatyPostManagment/PropeatyPostManagment.controller";
+import {
+	registerPrelaunch,
+	getPrelaunchStats,
+	listPrelaunchRegistrations
+} from "../../controllers/cms/prelaunch/prelaunch.controller";
 
 const router = express.Router();
 //faq Management
@@ -45,6 +50,11 @@ router.route("/drop_us_a_line").post(addContactUs);
 router.route("/drop_us_a_line").get(groupOwnerAuth, listContactUs);
 router.route("/property/exploer/:page?/:limit?").get(exploerPropertyList);
 router.route("/post/list/:page?/:limit?").get(postList);
+
+// Prelaunch Waitlist
+router.route("/prelaunch/register").post(registerPrelaunch);
+router.route("/prelaunch/stats").get(getPrelaunchStats);
+router.route("/prelaunch/list").get(groupOwnerAuth, listPrelaunchRegistrations);
 
 module.exports = router;
 

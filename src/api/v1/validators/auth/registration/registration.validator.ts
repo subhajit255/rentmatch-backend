@@ -115,7 +115,9 @@ export const memberRegistrationValidator = Joi.object({
 	}).when('role', {
 		is: ROLES.property_manager,
 		then: Joi.optional().allow(null)
-	})
+	}),
+	fcm_token: Joi.string().allow(null, "").optional(),
+	fcmToken: Joi.string().allow(null, "").optional()
 });
 
 export const emailVerificationValidator = Joi.object({

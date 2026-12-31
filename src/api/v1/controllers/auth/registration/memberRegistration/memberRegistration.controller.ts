@@ -32,8 +32,14 @@ export const memberRegistration = async (req: Request, res: Response): Promise<a
 			phone_number,
 			phone_extension,
 			date_of_birth,
+			fcm_token,
+			fcmToken,
 			...rest
 		} = req.body
+
+		const rawFcm = fcm_token ?? fcmToken;
+		const resolvedFcmToken =
+			typeof rawFcm === "string" && rawFcm.trim() ? rawFcm.trim() : null;
 
 
 		const emailExists = await memberModel.findOne({ email: email, is_verified: true });
@@ -150,6 +156,7 @@ export const memberRegistration = async (req: Request, res: Response): Promise<a
 			phone_number,
 			phone_extension,
 			date_of_birth,
+			...(resolvedFcmToken ? { fcm_token: resolvedFcmToken } : {}),
 			is_registered: true,
 			is_subscribe: is_subscribe,
 			onboarding_completed: role !== ROLES.property_manager,

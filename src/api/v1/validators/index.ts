@@ -12,6 +12,7 @@ import { memberSubscriptionValidator } from "./member/subscription/memberSubscri
 import { userValidator } from "./user/user.validator";
 
 import { contactUsValidator } from "./markiting/markiting.validator";
+import { prelaunchWaitlistValidator } from "./markiting/prelaunch.validator";
 import { create } from "axios";
 import { createPropertyValidator, updatePropertyValidator } from "./property/property.validator";
 
@@ -34,6 +35,7 @@ export const validators = {
 
 	// cms
 	contactUsValidator,
+	prelaunchWaitlistValidator,
 	checkDashboardDetailsValidation
 
 };

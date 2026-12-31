@@ -5,6 +5,7 @@ import { MESSAGE } from "../../../../constants/message";
 import { ROLES } from "../../../../constants/roles/roles";
 import { notification } from "../../../../services/notification/notification/notification.service";
 import NotificationModel from "../../../../model/models/settingModel/notification.model";
+import MemberModel from "../../../../model/models/usersManagmentModel/member.model";
 import { getDetailsByEmail } from "../../../../services/common/commonFunction.service";
 import { advancedFilterPaginate } from "../../../../services/common/paginate.service";
 import {
@@ -193,6 +194,12 @@ export const registerFcmToken = async (req: Request, res: Response): Promise<any
 			deviceId: device_id ? String(device_id) : null,
 			deviceName: device_name ? String(device_name) : null
 		});
+
+		if (userModel === "members") {
+			await MemberModel.findByIdAndUpdate(userDetails._id, {
+				$set: { fcm_token: token.trim() }
+			});
+		}
 
 		return res.status(StatusCodes.OK).json({
 			success: true,
