@@ -11,7 +11,7 @@ const PrivacyPolicySchema = new Schema<IPrivacyPolicy>(
     },
     type: {
       ...SCHEMA_DEFINITION_PROPERTY.requiredString,
-      enum: [POLICY_TYPE.privacy_policy, POLICY_TYPE.terms_and_conditions],
+      enum: [POLICY_TYPE.privacy_policy, POLICY_TYPE.terms_and_conditions, POLICY_TYPE.support],
     },
     content: {
       ...SCHEMA_DEFINITION_PROPERTY.requiredString,

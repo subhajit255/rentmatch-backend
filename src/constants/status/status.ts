@@ -101,7 +101,8 @@ export const CYCLES_FOR_SUBSCRIPTION = {
 
 export const POLICY_TYPE = {
 	privacy_policy: "PRIVACY_POLICY",
-	terms_and_conditions: "TERMS_AND_CONDITIONS"
+	terms_and_conditions: "TERMS_AND_CONDITIONS",
+	support: "SUPPORT"
 };
 
 
