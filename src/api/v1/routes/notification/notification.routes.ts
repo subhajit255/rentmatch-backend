@@ -11,6 +11,7 @@ import {
 const router = express.Router();
 
 // Notification listing & read/unread status
+router.route("/list/:page?/:limit?").get(generalAuth, notificationList);
 router.route("/send-notifaction-list/:page?/:limit?").get(generalAuth, notificationList);
 router.route("/notifaction-mark-as-read/:memberId?").patch(generalAuth, notificationMarkAsRead);
 router.route("/update-status/:id").patch(generalAuth, notificationUpdateStatus);
