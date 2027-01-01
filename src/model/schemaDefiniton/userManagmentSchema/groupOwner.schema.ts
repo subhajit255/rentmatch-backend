@@ -63,7 +63,8 @@ const groupOwnerSchema: Schema<IGroupOwner> = new Schema<IGroupOwner>(
 		},
 		otp: SCHEMA_DEFINITION_PROPERTY.optionalNullString,
 		expiresAt: SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
-		otp_verified_at: SCHEMA_DEFINITION_PROPERTY.optionalNullDate
+		otp_verified_at: SCHEMA_DEFINITION_PROPERTY.optionalNullDate,
+		fcm_token: SCHEMA_DEFINITION_PROPERTY.optionalNullString
 	},
 	{
 		...GENERAL_SCHEMA_OPTIONS,

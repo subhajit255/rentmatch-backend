@@ -27,6 +27,7 @@ export interface IGroupOwnerSchema extends ICreated {
 	is_active: boolean; // This field is for chat support, that whether the user is online or not.
 	is_disabled: boolean; // This field is to disable Group Owners from accessing their Profile (i.e if is_disabled = true, then particular owner will not able to login)
 	devices_token: string | null;
+	fcm_token?: string | null;
 	subscription: {
 		super_admin_registration: {
 			email: boolean;

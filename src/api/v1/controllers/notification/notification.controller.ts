@@ -6,6 +6,7 @@ import { ROLES } from "../../../../constants/roles/roles";
 import { notification } from "../../../../services/notification/notification/notification.service";
 import NotificationModel from "../../../../model/models/settingModel/notification.model";
 import MemberModel from "../../../../model/models/usersManagmentModel/member.model";
+import GroupOwnerModel from "../../../../model/models/usersManagmentModel/groupOwner.model";
 import { getDetailsByEmail } from "../../../../services/common/commonFunction.service";
 import { advancedFilterPaginate } from "../../../../services/common/paginate.service";
 import {
@@ -197,6 +198,10 @@ export const registerFcmToken = async (req: Request, res: Response): Promise<any
 
 		if (userModel === "members") {
 			await MemberModel.findByIdAndUpdate(userDetails._id, {
+				$set: { fcm_token: token.trim() }
+			});
+		} else {
+			await GroupOwnerModel.findByIdAndUpdate(userDetails._id, {
 				$set: { fcm_token: token.trim() }
 			});
 		}

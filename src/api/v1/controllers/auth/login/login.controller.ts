@@ -109,10 +109,10 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 				});
 			}
 
-			// Accounts deactivated by an admin must not be able to sign in
+			// Accounts deactivated / deleted must appear as not found on sign in
 			if (userInstance.is_active === false) {
-				return res.status(StatusCodes.UNAUTHORIZED).json({
-					message: MESSAGE.custom("Your account has been deactivated. Please contact support.")
+				return res.status(StatusCodes.NOT_FOUND).json({
+					message: MESSAGE.custom("Account not found")
 				});
 			}
 
@@ -122,6 +122,9 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 
 			// Creating JWT Payload for JWT generation
 			if (role === ROLES.super_admin || role === ROLES.admin) {
+				if (resolvedFcmToken) {
+					updateFields.fcm_token = resolvedFcmToken;
+				}
 				// Creating JWT payload for Group Owner login
 				jwtPayload = {
 					//_id: userInstance._id,

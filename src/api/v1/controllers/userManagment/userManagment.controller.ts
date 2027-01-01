@@ -460,6 +460,43 @@ export const memberManagementScheduleList = async (req: Request, res: Response):
 	}
 };
 
+export const deleteAccountByEmail = async (req: Request, res: Response): Promise<any> => {
+	try {
+		const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+		if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+			return res.status(StatusCodes.BAD_REQUEST).json({
+				success: false,
+				message: "Please provide a valid email address"
+			});
+		}
+
+		const emailRegex = new RegExp(`^${rawEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+		const member = await MemberModel.findOneAndUpdate(
+			{ email: emailRegex, is_active: { $ne: false } },
+			{ $set: { is_active: false, fcm_token: null } },
+			{ new: true }
+		).lean();
+
+		if (!member) {
+			return res.status(StatusCodes.NOT_FOUND).json({
+				success: false,
+				message: "Account not found"
+			});
+		}
+
+		return res.status(StatusCodes.OK).json({
+			success: true,
+			message: "Account deleted successfully"
+		});
+	} catch (error) {
+		return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+			success: false,
+			message: "Failed to delete account",
+			error: error instanceof Error ? error.message : String(error)
+		});
+	}
+};
+
 export const changePassword = async (req: Request, res: Response): Promise<any> => {
 	try {
 		const { role, current_password, new_password } = req.body;

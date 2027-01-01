@@ -4,6 +4,7 @@ import admin, { ServiceAccount } from "firebase-admin";
 import { Types } from "mongoose";
 import DeviceTokenModel from "../../../model/models/usersManagmentModel/deviceToken.model";
 import MemberModel from "../../../model/models/usersManagmentModel/member.model";
+import GroupOwnerModel from "../../../model/models/usersManagmentModel/groupOwner.model";
 import { DevicePlatform, DeviceUserModel } from "../../../@types/interfaces/deviceToken.interface";
 
 const MULTICAST_CHUNK_SIZE = 500;
@@ -284,7 +285,7 @@ export const sendPushToUsers = async (
 		};
 	}
 
-	const [tokenDocs, memberDocs] = await Promise.all([
+	const [tokenDocs, memberDocs, groupOwnerDocs] = await Promise.all([
 		DeviceTokenModel.find(
 			{
 				user_id: { $in: validObjectIds },
@@ -298,6 +299,13 @@ export const sendPushToUsers = async (
 				fcm_token: { $nin: [null, ""] }
 			},
 			{ fcm_token: 1 }
+		).lean(),
+		GroupOwnerModel.find(
+			{
+				_id: { $in: validObjectIds },
+				fcm_token: { $nin: [null, ""] }
+			},
+			{ fcm_token: 1 }
 		).lean()
 	]);
 
@@ -305,7 +313,8 @@ export const sendPushToUsers = async (
 		new Set(
 			[
 				...tokenDocs.map((doc) => doc.token),
-				...memberDocs.map((doc: any) => doc.fcm_token)
+				...memberDocs.map((doc: any) => doc.fcm_token),
+				...groupOwnerDocs.map((doc: any) => doc.fcm_token)
 			].filter((t): t is string => Boolean(t && typeof t === "string"))
 		)
 	);
