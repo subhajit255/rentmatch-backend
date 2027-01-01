@@ -9,6 +9,7 @@ import GroupOwnerModel from "../../../../model/models/usersManagmentModel/groupO
 import { advancedFilterPaginate } from "../../../../services/common/paginate.service";
 import MemberModel from "../../../../model/models/usersManagmentModel/member.model";
 import { getDetailsByEmail } from "../../../../services/common/commonFunction.service";
+import { notifyUsers } from "../../../../services/notification/notification/notification.service";
 import { uploadImageToS3Service } from "../../../../services/uploadImageS3/UploadImageS3";
 import PropertyModel from "../../../../model/models/propertyModel/Property.model";
 import PropatyPostModel from "../../../../model/models/propertyModel/propertyPostModel/propatyPost.model";
@@ -870,6 +871,29 @@ export const submitPmVerification = async (req: Request, res: Response): Promise
 			return res.status(StatusCodes.NOT_FOUND).json({ success: false, message: "Property manager not found" });
 		}
 
+		try {
+			const admins = await GroupOwnerModel.find({}, { _id: 1 }).lean();
+			const adminIds = admins.map((a: any) => a._id).filter(Boolean);
+			if (adminIds.length > 0) {
+				const pmName =
+					[updated.first_name, updated.last_name].filter(Boolean).join(" ").trim() ||
+					updated.email ||
+					"A property manager";
+				await notifyUsers({
+					userIds: adminIds,
+					title: "New Agency Verification Request",
+					message: `${pmName} submitted a Property Manager verification request.`,
+					clickUrl: "/member/property-manager",
+					data: {
+						type: "PM_VERIFICATION_SUBMITTED",
+						memberId: String(updated._id)
+					}
+				});
+			}
+		} catch (notifErr) {
+			console.warn("PM verification submit notification failed:", notifErr);
+		}
+
 		return res.status(StatusCodes.OK).json({
 			success: true,
 			message: "Professional account request submitted for administrator approval",
@@ -994,16 +1018,20 @@ export const reviewPmVerification = async (req: Request, res: Response): Promise
 		}
 
 		try {
-			await notification({
-				user_id: String(updated._id),
+			await notifyUsers({
+				userIds: [updated._id],
 				title:
 					status === "APPROVED" ? "Professional Account Approved" : "Professional Account Request Rejected",
 				message:
 					status === "APPROVED"
 						? "Your agency verification has been approved! Please go to Account verification to choose your plan and complete setup."
 						: `Your agency verification request was rejected. Reason: ${rejectionReason}. Please update your details and resubmit.`,
-				type: "PM_VERIFICATION"
-			} as any);
+				clickUrl: "/account-verification",
+				data: {
+					type: "PM_VERIFICATION",
+					status
+				}
+			});
 		} catch (notifErr) {
 			console.warn("PM verification notification failed:", notifErr);
 		}

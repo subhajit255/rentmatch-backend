@@ -1147,6 +1147,20 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 				});
 			}
 
+			if (updateData.status === "SUBMITTED" || is_complete === true) {
+				const propName = savedProperty?.property_details?.basic?.property_name || "A property";
+				await notification({
+					member_id: null,
+					title: "New Property Submitted",
+					message: `${propName} has been submitted for approval.`,
+					clickUrl: "/property-approvals",
+					data: {
+						type: "NEW_PROPERTY_SUBMITTED",
+						propertyId: String(savedProperty._id)
+					}
+				});
+			}
+
 			return res.status(200).json({
 				success: true,
 				message: "Property updated successfully",
@@ -1197,15 +1211,19 @@ export const addProperty = async (req: Request, res: Response): Promise<any> => 
 			};
 			const property = new PropertyModel(propertyData);
 			savedProperty = await property.save();
-			const data = {
-				member_id: userDetails?._id,
-				title: "New Property",
-				message: "New Property{" + savedProperty.property_details.basic.property_name + "}",
-				receiver_id: "",
-				creater_role: userDetails?.role,
-				sender_role: ""
-			};
-			const result = await notification(data);
+			if (is_complete || savedProperty.status === "SUBMITTED") {
+				const propName = savedProperty?.property_details?.basic?.property_name || "A new property";
+				await notification({
+					member_id: null,
+					title: "New Property Submitted",
+					message: `${propName} has been submitted for approval.`,
+					clickUrl: "/property-approvals",
+					data: {
+						type: "NEW_PROPERTY_SUBMITTED",
+						propertyId: String(savedProperty._id)
+					}
+				});
+			}
 			return res.status(201).json({
 				success: true,
 				message: "Property created successfully",
@@ -1598,20 +1616,19 @@ export const setRentalAvailability = async (req: Request, res: Response): Promis
 			"property_details.basic.is_available_for_rent": is_available_for_rent
 		}
 	});
-	const data = {
-		member_id: userDetails?._id,
-		title: "Property Availability",
-		message:
-			"Availability Property{" +
-			fetchProperty.property_details.basic.property_name +
-			"-" +
-			fetchProperty.property_id +
-			"}",
-		receiver_id: "",
-		creater_role: userDetails?.role,
-		sender_role: ""
-	};
-	const result = await notification(data);
+	if (userDetails?._id) {
+		const propName = fetchProperty?.property_details?.basic?.property_name || "Your property";
+		await notifyUsers({
+			userIds: [userDetails._id],
+			title: "Property Availability Updated",
+			message: `${propName} is now ${is_available_for_rent ? "available for rent" : "unavailable for rent"}.`,
+			clickUrl: "/my-properties",
+			data: {
+				type: "PROPERTY_AVAILABILITY",
+				propertyId: String(fetchProperty._id)
+			}
+		});
+	}
 	return res.status(StatusCodes.OK).json({
 		message: MESSAGE.get.succ,
 		result: updatedProperty
@@ -1634,6 +1651,20 @@ export const acceptRejectpropertyRequest = async (req: Request, res: Response): 
 	)
 		.lean()
 		.exec();
+
+	if (isRequestProperty?.requested_by && propertyStatus !== PROPERTY_STATUS.pending) {
+		await notifyUsers({
+			userIds: [isRequestProperty.requested_by],
+			title: `Property Request ${propertyStatus === PROPERTY_STATUS.approved ? "Approved" : "Rejected"}`,
+			message: `Your property request has been ${propertyStatus === PROPERTY_STATUS.approved ? "approved" : `rejected${discription ? `: ${discription}` : ""}`}.`,
+			clickUrl: "/explore-properties",
+			data: {
+				type: "PROPERTY_REQUEST_STATUS",
+				requestPropertyId: String(isRequestProperty._id),
+				status: propertyStatus
+			}
+		});
+	}
 
 	return res.status(StatusCodes.OK).json({
 		message: isRequestProperty == null ? MESSAGE.get.empty : MESSAGE.get.succ,
@@ -1665,6 +1696,24 @@ export const propertySendRequest = async (req: Request, res: Response): Promise<
 		const propertyRequest = existingPropertyRequest
 			? existingPropertyRequest
 			: await RequestPropertyModel.create({ property_object_id: propertyId, requested_by: userDetails?._id });
+
+		if (!existingPropertyRequest && fetchProperty?.created_by) {
+			const propName = (fetchProperty as any)?.property_details?.basic?.property_name || "your property";
+			const requesterName =
+				[userDetails?.first_name, userDetails?.last_name].filter(Boolean).join(" ").trim() ||
+				userDetails?.user_name ||
+				"A tenant";
+			await notifyUsers({
+				userIds: [fetchProperty.created_by],
+				title: "New Property Enquiry",
+				message: `${requesterName} sent a rental request for ${propName}.`,
+				clickUrl: "/my-properties",
+				data: {
+					type: "PROPERTY_REQUEST",
+					propertyId: String(fetchProperty._id)
+				}
+			});
+		}
 
 		return res.status(StatusCodes.OK).json({
 			message: MESSAGE.get.succ,

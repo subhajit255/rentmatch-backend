@@ -23,8 +23,25 @@ export const notifyUsers = async (payload: {
 		);
 		if (uniqueUserIds.length === 0) return [];
 
+		// Prevent duplicate notifications within a 10-second window (e.g. double-submit / retries)
+		const recentCutoff = new Date(Date.now() - 10_000);
+		const existingRecent = await notificationModel
+			.find(
+				{
+					user_id: { $in: uniqueUserIds },
+					title: payload.title,
+					message: payload.message,
+					createdAt: { $gte: recentCutoff }
+				},
+				{ user_id: 1 }
+			)
+			.lean();
+		const recentUserSet = new Set(existingRecent.map((d: any) => String(d.user_id)));
+		const targetUserIds = uniqueUserIds.filter((id) => !recentUserSet.has(id));
+		if (targetUserIds.length === 0) return [];
+
 		const createdAt = getCurrentMongoDBFormattedDate();
-		const docs = uniqueUserIds.map((user_id) => ({
+		const docs = targetUserIds.map((user_id) => ({
 			title: payload.title,
 			message: payload.message,
 			user_id,
@@ -34,7 +51,7 @@ export const notifyUsers = async (payload: {
 		const savedNotifications = await notificationModel.insertMany(docs);
 
 		if (payload.title && payload.message && payload.sendPush !== false) {
-			sendPushToUsers(uniqueUserIds, {
+			sendPushToUsers(targetUserIds, {
 				title: String(payload.title),
 				body: String(payload.message),
 				clickUrl: payload.clickUrl,
@@ -63,14 +80,38 @@ export const notification = async (notificationPayload: any) => {
 		const title = notificationPayload.title;
 		const message = notificationPayload.message;
 
-		// Combine user IDs from both owners and the single member
-		const userIds = [
-			...groupOwners.map(owner => owner._id),
-			member ? member._id : null
-		].filter((id): id is NonNullable<typeof id> => id !== null);
+		// Combine & deduplicate user IDs from both owners and the single member
+		const userIds = Array.from(
+			new Set(
+				[
+					...groupOwners.map(owner => owner._id),
+					member ? member._id : null
+				]
+					.filter((id): id is NonNullable<typeof id> => id !== null)
+					.map(id => String(id))
+			)
+		);
+
+		if (userIds.length === 0) return [];
+
+		const recentCutoff = new Date(Date.now() - 10_000);
+		const existingRecent = await notificationModel
+			.find(
+				{
+					user_id: { $in: userIds },
+					title,
+					message,
+					createdAt: { $gte: recentCutoff }
+				},
+				{ user_id: 1 }
+			)
+			.lean();
+		const recentUserSet = new Set(existingRecent.map((d: any) => String(d.user_id)));
+		const targetUserIds = userIds.filter((id) => !recentUserSet.has(id));
+		if (targetUserIds.length === 0) return [];
 
 		// Create notifications for each user ID
-		const notifications = userIds.map(user_id => ({
+		const notifications = targetUserIds.map(user_id => ({
 			title: title,
 			message: message,
 			user_id: user_id,
@@ -81,8 +122,8 @@ export const notification = async (notificationPayload: any) => {
 		const savedNotifications = await notificationModel.insertMany(notifications);
 
 		// Send Firebase push notification non-blockingly (Web + Android + iOS)
-		if (title && message && userIds.length > 0 && notificationPayload.sendPush !== false) {
-			sendPushToUsers(userIds as any[], {
+		if (title && message && targetUserIds.length > 0 && notificationPayload.sendPush !== false) {
+			sendPushToUsers(targetUserIds as any[], {
 				title: String(title),
 				body: String(message),
 				clickUrl: notificationPayload.clickUrl,
